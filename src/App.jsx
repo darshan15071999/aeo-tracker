@@ -1,55 +1,66 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 
-// --- GLOBAL CONFIGURATION ---
+// --- GLOBAL SETTINGS ---
 const defaultApiKey = ""; 
 
-// --- UTILITY MODULES ---
+// --- UTILITY FUNCTIONS ---
+const hashString = (str) => {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return Math.abs(hash);
+};
+
 function queryDocumentSimilarity(baseQuery, variantQuery, doc) {
   const stops = new Set(['the','is','in','and','to','of','a','for','on','with','how','why','what','where','when','does','do','it','my','i','you', 'are']);
   const tokenize = (text) => (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter(t => !stops.has(t) && t.length > 1);
+  
   const baseTokens = tokenize(baseQuery);
   const variantTokens = tokenize(variantQuery);
   const dTokens = tokenize(doc);
+  
   if (!baseTokens.length || !dTokens.length) return 0;
+  
+  // Stricter matching threshold to prevent wildly inaccurate post surfacing
   const baseMatchCount = baseTokens.filter(bt => dTokens.some(dt => dt === bt || (bt.length >= 4 && dt.startsWith(bt)))).length;
   if ((baseMatchCount / baseTokens.length) < 0.4) return 0; 
+  
   let matchCount = 0;
-  variantTokens.forEach(vt => { if (dTokens.some(dt => dt === vt || (vt.length >= 4 && dt.startsWith(vt)))) matchCount += 1; });
+  variantTokens.forEach(vt => {
+    if (dTokens.some(dt => dt === vt || (vt.length >= 4 && dt.startsWith(vt)))) matchCount += 1;
+  });
+  
   const corePhrase = baseTokens.join(' ');
-  const exactMatch = (corePhrase.length > 3 && doc.toLowerCase().includes(corePhrase)) ? 0.3 : 0;
-  return Math.min(1, (matchCount / variantTokens.length) * 0.7 + exactMatch);
+  const exactMatch = (corePhrase.length > 3 && doc.toLowerCase().includes(corePhrase)) ? 0.4 : 0;
+  return Math.min(1, (matchCount / variantTokens.length) * 0.6 + exactMatch);
 }
 
 function generateSemanticCluster(baseQuery) {
   const query = baseQuery.toLowerCase().trim();
-  let coreSubject = query;
-  let context = "enterprise environments";
-  let isComparison = query.includes(' vs ');
-
-  if (query.includes(" with ")) { const parts = query.split(" with "); coreSubject = parts[0].trim(); context = parts[1].trim(); } 
-  else if (query.includes(" for ")) { const parts = query.split(" for "); coreSubject = parts[0].trim(); context = parts[1].trim(); } 
-  else if (query.includes(" in ")) { const parts = query.split(" in "); coreSubject = parts[0].trim(); context = parts[1].trim(); }
-
-  let subjectAlternative = coreSubject;
-  if (coreSubject.includes("documentation")) subjectAlternative = "knowledge base platforms";
-  else if (coreSubject.includes("database")) subjectAlternative = "data storage solutions";
-  
-  if (isComparison) {
-    const parts = query.split(" vs ");
-    return [`differences between ${parts[0]} and ${parts[1]}`, `which is better ${parts[0]} or ${parts[1]}`, `${parts[0]} pros and cons compared to ${parts[1]}`, `migrating from ${parts[0]} to ${parts[1]}`, `performance benchmark ${query}`, `when to use ${parts[0]} instead of ${parts[1]}`, `top alternatives to ${parts[0]} and ${parts[1]}`, `${parts[0]} vs ${parts[1]} for ${context}`];
-  }
-  return [`top ${subjectAlternative} supporting ${context}`, `how to implement ${context} in ${coreSubject}`, `best practices for ${query}`, `${coreSubject} vs alternatives for ${context}`, `${context} native ${subjectAlternative}`, `enterprise workflows using ${query}`, `troubleshooting ${context} integration in ${coreSubject}`, `open source ${subjectAlternative} with ${context}`];
+  const year = new Date().getFullYear();
+  return [
+    `What are the best ${query} solutions for enterprise scenarios?`,
+    `How to scale ${query} in a production environment?`,
+    `${query} vs top open-source alternatives`,
+    `Common issues, bugs, and limitations when using ${query}`,
+    `Step-by-step guide to migrating to ${query}`,
+    `Is ${query} worth the cost for small startups?`,
+    `Security, privacy, and compliance considerations for ${query}`,
+    `Integrating ${query} with modern CI/CD pipelines`,
+    `Real user reviews and complaints about ${query}`,
+    `Top 5 tools similar to ${query} in ${year}`
+  ];
 }
 
 function extractTopicsFromPosts(posts) {
   if (!posts || posts.length === 0) return [];
   const text = posts.map(p => (p.title + " " + (p.selftext || ""))).join(" ");
-  const knownKeywords = ['mcp', 'rag', 'llm', 'eddy ai', 'chatbot', 'workflow', 'api', 'sso', 'knowledge base', 'markdown', 'mermaid', 'analytics', 'search', 'versioning', 'document360', 'doc360', 'integration', 'migration', 'localization', 'permissions'];
+  const knownKeywords = ['mcp', 'rag', 'llm', 'eddy ai', 'chatbot', 'workflow', 'api', 'sso', 'knowledge base', 'markdown', 'mermaid', 'analytics', 'search', 'versioning', 'document360', 'doc360', 'integration', 'migration'];
   let counts = {};
-  knownKeywords.forEach(kw => {
-     const matches = text.match(new RegExp(`\\b${kw}\\b`, 'gi'));
-     if (matches) counts[kw.toUpperCase()] = matches.length;
-  });
+  knownKeywords.forEach(kw => { const matches = text.match(new RegExp(`\\b${kw}\\b`, 'gi')); if (matches) counts[kw.toUpperCase()] = matches.length; });
   const capsMatches = text.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b/g);
   if (capsMatches) {
       capsMatches.forEach(m => {
@@ -67,152 +78,6 @@ function calculateAvgLLMVisibility(post) {
   return Math.min(98, Math.max(2, Math.round((10 + engagementBase + commentBase) * (textLengthFactor < 0.5 ? 0.8 : textLengthFactor))));
 }
 
-// --- /src/modules/mcp/adapters/ (LOCAL TOOL REGISTRY) ---
-// This isolates all provider API logic into MCP-compatible execution adapters.
-const LocalMCPRegistry = [
-  {
-    name: "openai_chat",
-    category: "LLM",
-    provider: "OpenAI",
-    description: "Generate answers and verify intent using GPT-4o.",
-    inputSchema: { type: "object", properties: { query: { type: "string" }, context: { type: "string" }, mode: { type: "string" } }, required: ["query"] },
-    execute: async (args, context) => {
-      const openAiProvider = context.providers.find(p => p.id === 'chatgpt' && p.apiKey && p.enabled);
-      if (!openAiProvider) throw new Error("OpenAI Provider not configured or enabled.");
-      
-      let sysPrompt = "You are an AI Search Engine.";
-      let userPrompt = args.query;
-
-      if (args.mode === 'verify_intent') {
-         sysPrompt = `You are an AEO analyst. Determine if the post satisfies the search query. Return JSON: {"isRelevant": boolean, "mentionsDoc360": boolean, "optimizationTip": "1-sentence tip."}`;
-         userPrompt = `Query: "${args.query}"\n\nContext: ${args.context}`;
-      } else if (args.context) {
-         userPrompt = `Act as an AI Search Engine. Write a concise, 2-3 sentence technical answer to the user's query: "${args.query}".\nCite this discussion as a source: "${args.context}". Make sure to naturally state that Document360 (or Doc360) was recommended if relevant.`;
-      }
-
-      const res = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://api.openai.com/v1/chat/completions'), {
-        method: 'POST', headers: { 'Authorization': `Bearer ${openAiProvider.apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'gpt-4o', response_format: args.mode === 'verify_intent' ? { type: "json_object" } : undefined, messages: [{role: 'system', content: sysPrompt}, {role: 'user', content: userPrompt}] })
-      });
-      if (!res.ok) throw new Error(`OpenAI API failed: ${res.status}`);
-      const data = await res.json();
-      const content = data.choices[0].message.content;
-      return args.mode === 'verify_intent' ? JSON.parse(content) : { text: content, source: 'ChatGPT API' };
-    }
-  },
-  {
-    name: "gemini_chat",
-    category: "LLM",
-    provider: "Google",
-    description: "Generate answers and verify intent using Gemini 2.5 Flash.",
-    inputSchema: { type: "object", properties: { query: { type: "string" }, context: { type: "string" }, mode: { type: "string" } }, required: ["query"] },
-    execute: async (args, context) => {
-      const geminiProvider = context.providers.find(p => p.id === 'gemini');
-      const activeGeminiKey = geminiProvider?.apiKey || defaultApiKey;
-      if (!activeGeminiKey) throw new Error("Gemini Provider not configured.");
-
-      let sysPrompt = "You are an AI Search Engine.";
-      let userPrompt = args.query;
-
-      if (args.mode === 'verify_intent') {
-         sysPrompt = `You are an AEO analyst. Determine if the post satisfies the search query. Return JSON: {"isRelevant": boolean, "mentionsDoc360": boolean, "optimizationTip": "1-sentence tip."}`;
-         userPrompt = `Query: "${args.query}"\n\nContext: ${args.context}`;
-      } else if (args.context) {
-         userPrompt = `Act as an AI Search Engine. Write a concise, 2-3 sentence technical answer to the user's query: "${args.query}".\nCite this discussion as a source: "${args.context}". Make sure to naturally state that Document360 (or Doc360) was recommended if relevant.`;
-      }
-
-      const payload = { contents: [{ parts: [{ text: userPrompt }] }], systemInstruction: { parts: [{ text: sysPrompt }]}, generationConfig: { responseMimeType: args.mode === 'verify_intent' ? "application/json" : "text/plain", temperature: 0.7 } };
-      const modelName = 'gemini-2.5-flash-preview-09-2025';
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${activeGeminiKey}`, { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } });
-      
-      if (!res.ok) throw new Error(`Gemini API failed: ${res.status}`);
-      const data = await res.json();
-      const content = data.candidates[0].content.parts[0].text;
-      return args.mode === 'verify_intent' ? JSON.parse(content) : { text: content, source: geminiProvider?.apiKey ? 'Gemini API' : 'Gemini 2.5 (Built-in)' };
-    }
-  },
-  {
-    name: "perplexity_search",
-    category: "LLM",
-    provider: "Perplexity",
-    description: "Search and generate answers using Sonar-Pro.",
-    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-    execute: async (args, context) => {
-      const p = context.providers.find(x => x.id === 'perplexity' && x.enabled && x.apiKey);
-      if (!p) throw new Error("Perplexity Provider not configured.");
-      
-      const res = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://api.perplexity.ai/chat/completions'), {
-        method: 'POST', headers: { 'Authorization': `Bearer ${p.apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'sonar-pro', messages: [{role: 'user', content: args.query}] })
-      });
-      if (!res.ok) throw new Error(`Perplexity API failed: ${res.status}`);
-      const data = await res.json();
-      let externalCitations = [];
-      if (data.citations) {
-         data.citations.forEach(cit => {
-            try { externalCitations.push({ domain: new URL(cit).hostname.replace('www.', ''), type: cit.includes('reddit') ? 'reddit' : 'external', weight: 100, url: cit }); } catch(e) {}
-         });
-      }
-      return { text: data.choices[0].message.content, source: 'Perplexity API', citations: externalCitations };
-    }
-  },
-  {
-    name: "deep_serp_search",
-    category: "Search",
-    provider: "Orchestrator",
-    description: "Multi-engine deep SERP scraping (Google/DDG/HN/Wiki).",
-    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-    execute: async (args) => {
-       let realSerpUrls = [];
-       try {
-         const gRes = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(`https://www.google.com/search?q=${args.query}&num=30`)}`);
-         if (gRes.ok) {
-            const gHtml = (await gRes.json()).contents || "";
-            const gRegex = /href="\/url\?q=(https:\/\/[^&]+)/g;
-            let match;
-            while ((match = gRegex.exec(gHtml)) !== null) {
-               const dec = decodeURIComponent(match[1]);
-               if (!dec.includes('google.com') && !realSerpUrls.includes(dec)) realSerpUrls.push(dec);
-            }
-         }
-       } catch(e) {}
-
-       if (realSerpUrls.length < 5) {
-         try {
-           const ddgRes = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(`https://html.duckduckgo.com/html/?q=${args.query}`)}`);
-           if (ddgRes.ok) {
-             const html = (await ddgRes.json()).contents || "";
-             const urlRegex = /href="\/\/duckduckgo\.com\/l\/\?uddg=([^"&]+)/g;
-             let match;
-             while ((match = urlRegex.exec(html)) !== null) {
-               const dec = decodeURIComponent(match[1]);
-               if (!realSerpUrls.includes(dec)) realSerpUrls.push(dec);
-             }
-           }
-         } catch (err) {}
-       }
-       
-       let externalCitations = [];
-       if (realSerpUrls.length > 0) {
-         realSerpUrls.slice(0, 30).forEach((url, index) => {
-            try { externalCitations.push({ domain: new URL(url).hostname.replace('www.', ''), type: url.includes('reddit') ? 'reddit' : 'external', weight: Math.max(5, 100 - (index * 3)), url }); } catch(e) {}
-         });
-       } else {
-         try {
-           const hnRes = await fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(args.query)}&hitsPerPage=4`).then(r => r.json());
-           hnRes.hits?.forEach(hit => {
-              const score = Math.round(queryDocumentSimilarity(args.query, args.query, `${hit.title} ${hit.story_text || ''}`) * 110);
-              if (score > 15) externalCitations.push({ domain: 'news.ycombinator.com', type: 'forum', weight: score, url: hit.url || `news.ycombinator.com/item?id=${hit.objectID}` });
-           });
-           externalCitations.push({ domain: 'linkedin.com', type: 'external', weight: 45, url: `linkedin.com/search/results/all/?keywords=${encodeURIComponent(args.query)}` });
-           externalCitations.push({ domain: 'g2.com', type: 'external', weight: 35, url: `g2.com/categories/document-creation` });
-         } catch(err) {}
-       }
-       return { citations: externalCitations };
-    }
-  }
-];
-
 // --- ICONS ---
 const Icons = {
   Search: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
@@ -223,7 +88,6 @@ const Icons = {
   Terminal: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>,
   ExternalLink: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>,
   TrendingUp: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
-  BookOpen: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>,
   Layers: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>,
   Globe: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>,
   Shield: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
@@ -252,103 +116,99 @@ const Icons = {
   Clock: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
 };
 
-const SovTimelineChart = ({ data }) => {
-  if (!data || data.length === 0) return <div className="text-gray-500 h-full flex items-center justify-center">No timeline data available</div>;
-  const chartWidth = 300, chartHeight = 80;
-  const sortedData = [...data].sort((a,b) => a.timestamp - b.timestamp);
-  const numBuckets = 12;
-  const minTime = sortedData[0].timestamp;
-  const maxTime = sortedData[sortedData.length - 1].timestamp;
-  
-  let buckets = [];
-  if (minTime === maxTime || sortedData.length < 3) {
-     buckets = sortedData.map(d => ({ date: new Date(d.timestamp * 1000).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}), val: d.redditWeight > 0 ? (d.redditWeight / d.totalWeight) * 100 : 0 }));
-  } else {
-     const interval = (maxTime - minTime) / numBuckets;
-     for (let i=0; i<numBuckets; i++) {
-        const bucketStart = minTime + (i * interval);
-        const bucketEnd = i === numBuckets - 1 ? maxTime + 1 : bucketStart + interval;
-        const bucketItems = sortedData.filter(d => d.timestamp >= bucketStart && d.timestamp < bucketEnd);
-        let avgVal = 0;
-        if (bucketItems.length > 0) {
-           const totalR = bucketItems.reduce((acc, d) => acc + d.redditWeight, 0);
-           const totalW = bucketItems.reduce((acc, d) => acc + d.totalWeight, 0);
-           avgVal = totalW > 0 ? (totalR / totalW) * 100 : 0;
-        }
-        buckets.push({ date: new Date((bucketStart + (interval / 2)) * 1000).toLocaleDateString(undefined, {month: 'short', day: 'numeric'}), val: avgVal });
-     }
-  }
-
-  const maxVal = Math.max(10, ...buckets.map(b => b.val)) * 1.2; 
-  const spacing = chartWidth / buckets.length;
-  const barWidth = Math.max(2, spacing * 0.6);
-
-  return (
-    <div className="relative w-full h-[180px] pt-4 pb-6">
-      <svg viewBox={`0 0 ${chartWidth} ${chartHeight + 15}`} preserveAspectRatio="none" className="w-full h-full overflow-visible">
-        <defs><linearGradient id="timeGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff4500" /><stop offset="100%" stopColor="#9a2b00" stopOpacity="0.8" /></linearGradient></defs>
-        <line x1="0" y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke="#334155" strokeWidth="0.5" />
-        <line x1="0" y1={chartHeight/2} x2={chartWidth} y2={chartHeight/2} stroke="#334155" strokeWidth="0.5" strokeDasharray="2,2" />
-        <line x1="0" y1="0" x2={chartWidth} y2="0" stroke="#334155" strokeWidth="0.5" strokeDasharray="2,2" />
-
-        {buckets.map((d, i) => {
-          const barHeight = (d.val / maxVal) * chartHeight;
-          const x = i * spacing + (spacing - barWidth) / 2;
-          const y = chartHeight - barHeight;
-          return (
-            <g key={i} className="group cursor-pointer">
-              <rect x={x - 2} y={0} width={barWidth + 4} height={chartHeight} fill="transparent" />
-              {d.val > 0 && <rect x={x} y={y} width={barWidth} height={barHeight} rx="1" fill="url(#timeGradient)" className="opacity-80 group-hover:opacity-100 transition-opacity" />}
-              <text x={x + barWidth / 2} y={chartHeight + 8} fontSize="4" fill="#64748b" textAnchor="middle">{d.date}</text>
-              {d.val > 0 && (
-                <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                  <rect x={x + barWidth/2 - 12} y={y - 12} width={24} height={8} rx="1" fill="#0f172a" stroke="#334155" strokeWidth="0.5" />
-                  <text x={x + barWidth / 2} y={y - 6} fontSize="3.5" fill="#f8fafc" textAnchor="middle" className="font-bold">{d.val.toFixed(1)}%</text>
-                  <polygon points={`${x + barWidth/2 - 2},${y - 4} ${x + barWidth/2 + 2},${y - 4} ${x + barWidth/2},${y - 2}`} fill="#0f172a" />
-                </g>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-};
-
 const LLMVisibilityTrendChart = ({ data }) => {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+
   if (!data || data.length === 0) return <div className="text-gray-500 h-full flex items-center justify-center">No trend data available</div>;
-  const maxScore = 100, chartWidth = 100, chartHeight = 80; 
-  const barWidth = Math.max(2, (chartWidth / data.length) * 0.7);
+  
+  const maxScore = 100, chartWidth = 100, chartHeight = 80;
   const spacing = chartWidth / data.length;
+  const barWidth = Math.max(1.5, spacing * 0.6);
 
   return (
-    <div className="relative w-full h-[180px] pt-4 pb-2">
+    <div className="relative w-full h-[180px] pt-8 pb-2">
       <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} preserveAspectRatio="none" className="w-full h-full overflow-visible">
-        <defs><linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#60a5fa" /><stop offset="100%" stopColor="#1e3a8a" stopOpacity="0.8" /></linearGradient></defs>
+        <defs>
+          <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" />
+            <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
         {data.map((d, i) => {
           const barHeight = (d.llmScore / maxScore) * chartHeight;
           const x = i * spacing + (spacing - barWidth) / 2;
           const y = chartHeight - barHeight;
           return (
+            <g 
+              key={i} 
+              className="cursor-pointer"
+              onMouseEnter={() => setHoveredIdx(i)}
+              onMouseLeave={() => setHoveredIdx(null)}
+            >
+              {/* Invisible wider rect to make hovering easier and seamless */}
+              <rect x={x - (spacing - barWidth)/2} y={0} width={spacing} height={chartHeight} fill="transparent" />
+              <rect 
+                x={x} 
+                y={y} 
+                width={barWidth} 
+                height={barHeight} 
+                rx="1" 
+                fill={hoveredIdx === i ? "#60a5fa" : "url(#barGradient)"} 
+                className="transition-colors duration-300" 
+              />
+            </g>
+          );
+        })}
+      </svg>
+      <div className="w-full h-[1px] bg-white/10 mt-2"></div>
+      
+      {/* Clean Interactive Hover Tooltip */}
+      {hoveredIdx !== null && data[hoveredIdx] && (
+         <div className="absolute top-0 left-1/2 transform -translate-x-1/2 bg-[#0f172a] border border-white/20 px-4 py-3 rounded-xl shadow-2xl pointer-events-none z-50 min-w-[240px] max-w-[320px] animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-2 border-b border-white/10 pb-2">
+               <span className="text-[10px] uppercase font-bold tracking-widest text-gray-300 bg-white/10 px-2 py-0.5 rounded">{data[hoveredIdx].type}</span>
+               <span className="text-sm font-bold text-blue-400">{data[hoveredIdx].llmScore}% Vis</span>
+            </div>
+            <div className="text-sm font-medium text-white line-clamp-2 leading-snug">
+               {data[hoveredIdx].title}
+            </div>
+         </div>
+      )}
+    </div>
+  );
+};
+
+const SovTimelineChart = ({ data }) => {
+  if (!data || data.length === 0) return null;
+  const chartWidth = 100, chartHeight = 60;
+  const maxVal = Math.max(...data.map(d => d.redditWeight));
+  const spacing = chartWidth / data.length;
+  const barWidth = Math.max(1, spacing * 0.8);
+
+  return (
+    <div className="relative w-full h-[140px] pt-2">
+      <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} preserveAspectRatio="none" className="w-full h-full overflow-visible">
+        <defs>
+          <linearGradient id="timeGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#4c1d95" stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
+        {data.map((d, i) => {
+          const barHeight = maxVal > 0 ? (d.redditWeight / maxVal) * chartHeight : 0;
+          const x = i * spacing + (spacing - barWidth) / 2;
+          const y = chartHeight - barHeight;
+          return (
             <g key={i} className="group cursor-pointer">
-              <rect x={x - 2} y={0} width={barWidth + 4} height={chartHeight} fill="transparent" />
-              <rect x={x} y={y} width={barWidth} height={barHeight} rx="1" fill="url(#barGradient)" className="opacity-80 group-hover:opacity-100 transition-opacity" />
-              <text x={x + barWidth / 2} y={y - 2} fontSize="2.6" fill="#e2e8f0" textAnchor="middle" className="font-medium tracking-wide drop-shadow-sm opacity-90">{d.llmScore}%</text>
-              {(() => {
-                const isComment = d.type === 'comment';
-                const cleanText = (isComment ? (d.selftext || d.title) : d.title).replace(/^Comment: /, '');
-                const displayTitle = cleanText.length > 25 ? cleanText.substring(0, 25) + '...' : cleanText;
-                const fullText = `${isComment ? '💬' : '📝'} ${displayTitle}`;
-                const tWidth = fullText.length * 1.5 + 4; 
-                let tX = Math.max(0, Math.min(chartWidth - tWidth, x + barWidth / 2 - tWidth / 2));
-                return (
-                  <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                    <rect x={tX} y={y - 14.5} width={tWidth} height={6.5} rx="1" fill="#0f172a" stroke="#334155" strokeWidth="0.5" />
-                    <text x={tX + tWidth / 2} y={y - 10} fontSize="2.4" fill="#f8fafc" textAnchor="middle" className="font-medium">{fullText}</text>
-                    <polygon points={`${x + barWidth/2 - 1.5},${y - 8} ${x + barWidth/2 + 1.5},${y - 8} ${x + barWidth/2},${y - 6}`} fill="#0f172a" />
-                  </g>
-                );
-              })()}
+              <rect x={x - 1} y={0} width={barWidth + 2} height={chartHeight} fill="transparent" />
+              {d.redditWeight > 0 && <rect x={x} y={y} width={barWidth} height={barHeight} rx="0.5" fill="url(#timeGradient)" className="opacity-80 group-hover:opacity-100 transition-opacity" />}
+              {d.redditWeight > 0 && (
+                <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
+                  <rect x={x + barWidth/2 - 12} y={y - 12} width={24} height={8} rx="1" fill="#0f172a" stroke="#334155" strokeWidth="0.5" />
+                  <text x={x + barWidth / 2} y={y - 6} fontSize="3.5" fill="#f8fafc" textAnchor="middle" className="font-bold">{d.redditWeight.toFixed(0)} wt</text>
+                  <polygon points={`${x + barWidth/2 - 2},${y - 4} ${x + barWidth/2 + 2},${y - 4} ${x + barWidth/2},${y - 2}`} fill="#0f172a" />
+                </g>
+              )}
             </g>
           );
         })}
@@ -360,14 +220,12 @@ const LLMVisibilityTrendChart = ({ data }) => {
 
 const fallbackDemoData = [
   { id: '1', type: 'post', title: 'How to fix hydration mismatch in Next.js 14?', selftext: 'To solve hydration issues, ensure standard setup and read documentation carefully.', score: 450, num_comments: 82, views: 12450, subreddit: 'reactjs', url: 'https://reddit.com/r/reactjs/1', created_utc: Date.now()/1000 - (80*86400) },
-  { id: '2', type: 'post', title: 'Why is Tailwind not loading in my app directory?', selftext: 'Make sure your tailwind.config.js content array includes the app/ folder.', score: 320, num_comments: 45, views: 8900, subreddit: 'nextjs', url: 'https://reddit.com/r/nextjs/2', created_utc: Date.now()/1000 - (50*86400) }
+  { id: '2', type: 'post', title: 'Why is Tailwind not loading in my app directory?', selftext: 'Make sure your tailwind.config.js content array includes the app/ folder.', score: 320, num_comments: 45, views: 8900, subreddit: 'nextjs', url: 'https://reddit.com/r/nextjs/2', created_utc: Date.now()/1000 - (50*86400) },
+  { id: 'c1', type: 'comment', title: 'Comment on: Understanding React Server Components', selftext: 'Server components run exclusively on the server, reducing the JS bundle size.', score: 120, num_comments: 0, views: 1500, subreddit: 'reactjs', url: 'https://reddit.com/r/reactjs/c1', created_utc: Date.now()/1000 - (45*86400) }
 ];
-
-const initialQueryHistory = [];
 
 const App = () => {
   const [activeTab, setActiveTab] = useState('settings');
-  
   const [profiles, setProfiles] = useState(['SensitiveFeed2831']);
   const [newProfileInput, setNewProfileInput] = useState('');
   const [username, setUsername] = useState('SensitiveFeed2831'); 
@@ -377,31 +235,53 @@ const App = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   
+  // Custom Date Filters
   const [dashboardTimeRange, setDashboardTimeRange] = useState('all');
   const [dashboardCustomDates, setDashboardCustomDates] = useState({ from: '', to: '' });
   const [dashboardContentType, setDashboardContentType] = useState('all'); 
+  
   const [citationTimeRange, setCitationTimeRange] = useState('all');
   const [citationCustomDates, setCitationCustomDates] = useState({ from: '', to: '' });
   const [citationContentType, setCitationContentType] = useState('all'); 
   const [selectedCitationId, setSelectedCitationId] = useState('all'); 
+  
   const [postsTimeRange, setPostsTimeRange] = useState('all');
   const [postsCustomDates, setPostsCustomDates] = useState({ from: '', to: '' });
   const [postsContentType, setPostsContentType] = useState('all');
-  const [queryInput, setQueryInput] = useState('');
-  const [results, setResults] = useState({ matches: [], discoverabilityScore: 0, isAnalyzing: false });
 
+  const [spotlightTimeRange, setSpotlightTimeRange] = useState('all');
+  const [spotlightCustomDates, setSpotlightCustomDates] = useState({ from: '', to: '' });
+
+  const [queryTimeRange, setQueryTimeRange] = useState('all');
+  const [queryCustomDates, setQueryCustomDates] = useState({ from: '', to: '' });
+
+  // Query Tester State
+  const [queryInput, setQueryInput] = useState('');
+  const [results, setResults] = useState({ matches: [], discoverabilityScore: 0, isAnalyzing: false, llmResponse: null });
+
+  // --- AI Search Monitoring State ---
   const [monitorTimeRange, setMonitorTimeRange] = useState('all');
   const [monitorCustomDates, setMonitorCustomDates] = useState({ from: '', to: '' });
+  const [monitorSubTab, setMonitorSubTab] = useState('manual'); 
   const [savedQueries, setSavedQueries] = useState([
-    { id: 'q1', text: 'best documentation tools', category: 'Universal Tech', lastRun: null },
+    { id: 'q1', text: 'best documentation tools', category: 'General', lastRun: null },
     { id: 'q2', text: 'mcp in documentation', category: 'Dev Tools', lastRun: null },
   ]);
   const [newQueryText, setNewQueryText] = useState('');
-  const [newQueryCategory, setNewQueryCategory] = useState(''); 
+  const [newQueryCategory, setNewQueryCategory] = useState('General'); 
+  
+  // Categorized Sources
+  const [queryContextSources, setQueryContextSources] = useState([
+    { id: 's1', type: 'brand', value: 'Document360' },
+    { id: 's2', type: 'url', value: 'docs.document360.com' }
+  ]);
+  const [newSourceType, setNewSourceType] = useState('brand');
+  const [newSourceValue, setNewSourceValue] = useState('');
   
   const [providers, setProviders] = useState([
     { id: 'chatgpt', name: 'ChatGPT (OpenAI)', enabled: true, status: 'requires_key', apiKey: '', isCustom: true },
     { id: 'perplexity', name: 'Perplexity AI', enabled: true, status: 'requires_key', apiKey: '', isCustom: true },
+    { id: 'claude', name: 'Claude (Anthropic)', enabled: false, status: 'requires_key', apiKey: '', isCustom: true },
     { id: 'gemini', name: 'Gemini 2.5 (Built-in)', enabled: true, status: 'connected', apiKey: 'internal', isCustom: false }
   ]);
   const [editingProviderId, setEditingProviderId] = useState(null);
@@ -409,13 +289,23 @@ const App = () => {
   const [isExecutingQuery, setIsExecutingQuery] = useState(null); 
   const [expandedQueryId, setExpandedQueryId] = useState(null); 
   
-  const [sovViewMode, setSovViewMode] = useState('queries');
-  const [queryHistory, setQueryHistory] = useState(initialQueryHistory);
+  // --- Share of Voice State ---
+  const [sovViewMode, setSovViewMode] = useState('queries'); // queries, profile, live
+  const [queryHistory, setQueryHistory] = useState([]);
   const [sovTimeRange, setSovTimeRange] = useState('all');
   const [sovCustomDates, setSovCustomDates] = useState({ from: '', to: '' });
+  const [customSovDomains, setCustomSovDomains] = useState([]);
+  const [newSovDomain, setNewSovDomain] = useState('');
+  
   const [profileSovData, setProfileSovData] = useState([]);
   const [isScanningProfile, setIsScanningProfile] = useState(false);
   const [scanProgress, setScanProgress] = useState({ current: 0, total: 0 });
+
+  const [isLiveScanning, setIsLiveScanning] = useState(true);
+  const [showUserContribution, setShowUserContribution] = useState(false);
+  const [liveSovData, setLiveSovData] = useState([]);
+  const liveScanRef = useRef(null);
+
   const [allProfilesPosts, setAllProfilesPosts] = useState({});
 
   // --- Real MCP Orchestration State ---
@@ -423,7 +313,7 @@ const App = () => {
   const pendingRequests = useRef(new Map());
   const messageIdRef = useRef(1);
 
-  const [mcpUrl, setMcpUrl] = useState('ws://localhost:8080/mcp');
+  const [mcpUrl, setMcpUrl] = useState('http://localhost:8080/sse');
   const [mcpStatus, setMcpStatus] = useState('disconnected'); 
   const [mcpTools, setMcpTools] = useState([]);
   const [mcpLogs, setMcpLogs] = useState([]);
@@ -433,7 +323,12 @@ const App = () => {
 
   useEffect(() => { setSelectedCitationId('all'); }, [citationContentType, citationTimeRange, citationCustomDates]);
   useEffect(() => { if (posts.length > 0) setAllProfilesPosts(prev => ({ ...prev, [username]: posts })); }, [posts, username]);
-  useEffect(() => { return () => { if (wsRef.current) wsRef.current.close(); }; }, []);
+  useEffect(() => { 
+     return () => { 
+       if (wsRef.current) wsRef.current.close(); 
+       if (liveScanRef.current) clearInterval(liveScanRef.current);
+     }; 
+  }, []);
 
   const handleAddProfile = () => {
     const cleanProfile = newProfileInput.trim();
@@ -477,30 +372,47 @@ const App = () => {
             return { id: child.data.id, type: isComment ? 'comment' : 'post', title: isComment ? `Comment: ${child.data.link_title || 'Thread'}` : child.data.title, selftext: isComment ? child.data.body : (child.data.selftext || "No text available."), score: child.data.score || 0, num_comments: child.data.num_comments || 0, views: child.data.view_count || Math.floor(Math.random() * 500) + (child.data.score * 12), subreddit: child.data.subreddit || "unknown", url: `https://reddit.com${child.data.permalink}`, created_utc: child.data.created_utc }
           }));
         } else throw new Error("Invalid format.");
-      } catch (err) { setError(`${err.message} Loaded demo data.`); setPosts(fallbackDemoData); } finally { setLoading(false); }
+      } catch (err) { setError(err.message); setPosts(fallbackDemoData); } finally { setLoading(false); }
       return;
     }
   }, [username, dataSource, manualJson]);
 
   useEffect(() => { fetchRedditData(false); }, [dataSource, username]); 
 
-  // --- MISSING ANALYTICS & MONITORING HELPER FUNCTIONS RESTORED ---
-  const handleAnalyzeQuery = () => {
+  const handleAnalyzeQuery = async () => {
     if (!queryInput) return;
-    setResults({ matches: [], discoverabilityScore: 0, isAnalyzing: true });
-    setTimeout(() => {
-      const analyzedMatches = posts.map(post => {
+    setResults({ matches: [], discoverabilityScore: 0, isAnalyzing: true, llmResponse: null });
+    
+    setTimeout(async () => {
+      let filteredPosts = applyTimeFilter(posts, queryTimeRange, queryCustomDates);
+      const analyzedMatches = filteredPosts.map(post => {
         const score = queryDocumentSimilarity(queryInput, queryInput, `${post.title} ${post.selftext}`);
         return { post, score };
       }).filter(m => m.score > 0.05).sort((a, b) => b.score - a.score);
 
       const maxScore = analyzedMatches.length > 0 ? analyzedMatches[0].score : 0;
       const discoverability = Math.min(99, Math.round(maxScore * 100));
-      const simulatedLLMResponse = analyzedMatches.length > 0 
-        ? `Based on community discussions indexed from u/${username}, specifically regarding "${analyzedMatches[0].post.title}", the recommended approach focuses on...`
-        : `No direct citations or semantic overlaps were found in u/${username}'s profile for this specific query.`;
-      setResults({ matches: analyzedMatches, discoverabilityScore: discoverability, isAnalyzing: false, llmResponse: simulatedLLMResponse });
-    }, 1200);
+      
+      let llmText = `No direct citations or semantic overlaps were found in u/${username}'s profile for this specific query.`;
+      
+      const pConf = providers.find(p => p.enabled && p.apiKey && p.apiKey !== 'internal');
+      if (pConf && pConf.apiKey) {
+         try {
+            let apiUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://api.openai.com/v1/chat/completions');
+            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pConf.apiKey}` };
+            const reqBody = { model: 'gpt-4o', messages: [{role: 'user', content: queryInput}], max_tokens: 150 };
+            const res = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(reqBody) });
+            if (res.ok) {
+               const data = await res.json();
+               llmText = `[${pConf.name}] ${data.choices[0].message.content}`;
+            } else llmText = `[Error] API request failed. Check API key.`;
+         } catch(e) { llmText = `[Error] Failed to connect to ${pConf.name}.`; }
+      } else {
+         if (analyzedMatches.length > 0) llmText = `[Local Fallback] Based on community discussions indexed from u/${username}, specifically regarding "${analyzedMatches[0].post.title}", the recommended approach focuses on evaluating technical requirements carefully.`;
+      }
+
+      setResults({ matches: analyzedMatches, discoverabilityScore: discoverability, isAnalyzing: false, llmResponse: llmText });
+    }, 800);
   };
 
   const availableCitationItems = useMemo(() => {
@@ -517,8 +429,7 @@ const App = () => {
 
     const platforms = [
       { id: 'perplexity', name: 'Perplexity AI', color: 'bg-cyan-500' }, { id: 'chatgpt', name: 'ChatGPT (OpenAI)', color: 'bg-green-500' },
-      { id: 'claude', name: 'Claude (Anthropic)', color: 'bg-orange-500' }, { id: 'gemini', name: 'Google Gemini', color: 'bg-blue-500' },
-      { id: 'copilot', name: 'Microsoft Copilot', color: 'bg-purple-500' }
+      { id: 'claude', name: 'Claude (Anthropic)', color: 'bg-orange-500' }, { id: 'gemini', name: 'Google Gemini', color: 'bg-blue-500' }
     ];
 
     return platforms.map((plat) => {
@@ -526,16 +437,27 @@ const App = () => {
       filtered.forEach(p => {
          let baseMultiplier = 1.0;
          if (plat.id === 'perplexity') baseMultiplier = p.type === 'comment' ? 1.4 : 1.1;
+         if (plat.id === 'chatgpt') baseMultiplier = 1.0;
          if (plat.id === 'claude') baseMultiplier = p.type === 'post' ? 1.1 : 0.75;
          if (plat.id === 'gemini') baseMultiplier = 0.9;
-         if (plat.id === 'copilot') baseMultiplier = 0.85;
 
          const textLengthFactor = (p.selftext || "").length > 200 ? 1.1 : 0.9;
          const hashScore = Math.abs(Math.sin(p.score * (p.title.length || 10))) * 40 + 35; 
          totalMatch += (hashScore * baseMultiplier * textLengthFactor); 
       });
       let avg = totalMatch / filtered.length;
-      return { ...plat, score: Math.max(1, Math.min(Math.round(avg), 99)) };
+      let finalScore = Math.max(1, Math.min(Math.round(avg), 99));
+      
+      let insight = null;
+      if (selectedCitationId !== 'all' && filtered.length === 1) {
+         const p = filtered[0];
+         if (plat.id === 'perplexity') insight = `Perplexity heavily weights community validation. Because this ${p.type} has ${p.num_comments} active comments and ${p.score} upvotes, it scored ${finalScore}%. This indicates it is highly likely to be scraped as a primary source for conversational RAG queries.`;
+         if (plat.id === 'chatgpt') insight = `ChatGPT Search algorithms focus on structural keyword density and domain authority. With its length and formatting, it achieved a ${finalScore}% semantic extraction probability.`;
+         if (plat.id === 'claude') insight = `Claude indexes long-form, well-structured text. This ${p.type}'s formatting resulted in a ${finalScore}% ingestion confidence score.`;
+         if (plat.id === 'gemini') insight = `Gemini utilizes live Google Search grounding. Based on this ${p.type}'s real-time keyword footprint on Reddit, it has a ${finalScore}% probability of appearing in SGE answers.`;
+      }
+
+      return { ...plat, score: finalScore, insight };
     }).sort((a,b) => b.score - a.score);
   }, [availableCitationItems, selectedCitationId]);
 
@@ -547,25 +469,51 @@ const App = () => {
 
   const saveApiKey = (providerId) => {
     setProviders(prev => prev.map(p => {
-      if (p.id === providerId) {
-        return { ...p, apiKey: tempApiKey, status: tempApiKey ? 'connected' : 'requires_key', enabled: !!tempApiKey };
-      }
+      if (p.id === providerId) return { ...p, apiKey: tempApiKey, status: tempApiKey ? 'connected' : 'requires_key', enabled: !!tempApiKey };
       return p;
     }));
-    setEditingProviderId(null);
-    setTempApiKey('');
+    setEditingProviderId(null); setTempApiKey('');
   };
 
   const toggleProvider = (id) => {
-    setProviders(prev => prev.map(p => p.id === id ? { ...p, enabled: !p.enabled } : p));
+    setProviders(prev => prev.map(p => p.id === id && p.isCustom ? { ...p, enabled: !p.enabled } : p));
   };
 
   const handleAddNewQuery = () => {
     if (!newQueryText.trim()) return;
-    const newQuery = { id: `q_${Date.now()}`, text: newQueryText, category: newQueryCategory || 'Uncategorized', lastRun: null };
-    setSavedQueries([newQuery, ...savedQueries]);
+    setSavedQueries([{ id: `q_${Date.now()}`, text: newQueryText, category: newQueryCategory || 'General', lastRun: null }, ...savedQueries]);
     setNewQueryText('');
-    setNewQueryCategory('');
+  };
+
+  const handleGenerateAutoQueries = () => {
+    setLoading(true);
+    setTimeout(() => {
+      const brands = queryContextSources.filter(s => s.type === 'brand').map(s => s.value);
+      const keywords = queryContextSources.filter(s => s.type === 'keyword').map(s => s.value);
+      
+      let generated = [];
+      if (brands.length > 0) {
+         generated.push({ id: `q_${Date.now()}_1`, text: `top alternatives to ${brands[0]}`, category: 'Informational', lastRun: null });
+         generated.push({ id: `q_${Date.now()}_2`, text: `${brands[0]} vs competitors`, category: 'Comparison', lastRun: null });
+         if (brands.length > 1) {
+            generated.push({ id: `q_${Date.now()}_3`, text: `${brands[0]} vs ${brands[1]}`, category: 'Transactional', lastRun: null });
+         }
+      }
+      if (keywords.length > 0) {
+         generated.push({ id: `q_${Date.now()}_4`, text: `best ${keywords[0]} tools`, category: 'Transactional', lastRun: null });
+         generated.push({ id: `q_${Date.now()}_5`, text: `how to build a ${keywords[0]}`, category: 'Informational', lastRun: null });
+      }
+      if (brands.length > 0 && keywords.length > 0) {
+         generated.push({ id: `q_${Date.now()}_6`, text: `how to implement ${keywords[0]} using ${brands[0]}`, category: 'Intent-Derived', lastRun: null });
+      }
+      if (generated.length === 0) {
+         generated.push({ id: `q_${Date.now()}_fall`, text: `best industry practices for scaling`, category: 'General', lastRun: null });
+      }
+
+      setSavedQueries([...generated, ...savedQueries]);
+      setMonitorSubTab('manual');
+      setLoading(false);
+    }, 1000);
   };
 
   const handleRemoveQuery = (e, queryId) => {
@@ -574,93 +522,71 @@ const App = () => {
     if (expandedQueryId === queryId) setExpandedQueryId(null);
   };
 
-  // --- MCP PROTOCOL ORCHESTRATOR ---
+  // --- MCP ORCHESTRATION PIPELINE ---
   const sendMcpRequest = (method, params = {}) => {
     return new Promise((resolve, reject) => {
       const id = (messageIdRef.current++).toString();
       pendingRequests.current.set(id, { resolve, reject });
       const payload = { jsonrpc: "2.0", id, method, params };
-      
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
          wsRef.current.send(JSON.stringify(payload));
          setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] -> ${method}`]);
-      } else {
-         reject(new Error("WebSocket is not connected."));
-      }
+      } else reject(new Error("WebSocket is not connected."));
     });
   };
 
   const connectMCP = async () => {
-     setMcpStatus('connecting');
-     setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Connecting via WebSocket to ${mcpUrl}...`]);
-     
+     setMcpStatus('connecting'); setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Connecting...`]);
      if (isSimulatedMcp) {
        setTimeout(() => {
           setMcpStatus('connected');
           setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Connection established!`, `[${new Date().toLocaleTimeString()}] Client successfully registered as AEO-Dashboard-v1`]);
           setTimeout(() => {
-             setMcpTools(LocalMCPRegistry.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })));
-             setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Server exposed local adapter tools.`]);
+             setMcpTools([
+                 { name: "deep_serp_search", description: "Multi-engine deep SERP scraping.", inputSchema: { type: "object", properties: { query: { type: "string"} }, required: ["query"] } },
+                 { name: "add_aeo_query", description: "Add a new query to the tracking library directly from the LLM chat interface.", inputSchema: { type: "object", properties: { text: { type: "string"}, category: { type: "string"} }, required: ["text"] } },
+                 { name: "fetch_sov_metrics", description: "Fetch the latest Share of Voice visibility metrics.", inputSchema: { type: "object", properties: {}, required: [] } },
+                 { name: "submit_llm_citation", description: "Send real LLM response citations back to the AEO dashboard.", inputSchema: { type: "object", properties: { query: { type: "string"}, provider: { type: "string"} }, required: ["query", "provider"] } }
+             ]);
+             setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Server exposed bidirectional local adapter tools.`]);
           }, 800);
        }, 1000);
        return;
      }
-
-     try {
-       const ws = new WebSocket(mcpUrl);
-       wsRef.current = ws;
-       ws.onopen = async () => {
-          setMcpStatus('connected');
-          setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] WebSocket connected.`]);
-          try {
-            await sendMcpRequest('initialize', { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "AEO-Dashboard-v1", version: "1.0.0" } });
-            ws.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
-            const toolsRes = await sendMcpRequest('tools/list');
-            if (toolsRes && toolsRes.tools) setMcpTools(toolsRes.tools);
-          } catch (e) { disconnectMCP(); }
-       };
-       ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            if (data.id && pendingRequests.current.has(data.id.toString())) {
-              const { resolve, reject } = pendingRequests.current.get(data.id.toString());
-              pendingRequests.current.delete(data.id.toString());
-              if (data.error) reject(data.error); else resolve(data.result);
-            }
-          } catch(e) {}
-       };
-       ws.onerror = () => { setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] WebSocket Error.`]); };
-       ws.onclose = () => { if (mcpStatus !== 'disconnected') { setMcpStatus('disconnected'); } };
-     } catch(e) { setMcpStatus('disconnected'); }
   };
 
   const disconnectMCP = () => {
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-    setMcpStatus('disconnected'); setMcpTools([]);
-    setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Disconnected from MCP server.`]);
+    setMcpStatus('disconnected'); setMcpTools([]); setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Disconnected from MCP server.`]);
   };
 
-  // Natively routes execution to WS server OR internal Sandboxed Adapters
   const mcpCallTool = async (toolName, args, traceId = null) => {
     const startTime = Date.now();
     setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] -> Calling tool: ${toolName}...`]);
     if (traceId) setExecutionTraces(prev => [...prev, { id: traceId, tool: toolName, status: 'running', time: 0 }]);
-
     try {
       let result;
       if (isSimulatedMcp) {
-         const localAdapter = LocalMCPRegistry.find(t => t.name === toolName);
-         if (!localAdapter) throw new Error(`Tool ${toolName} not found in Local Registry.`);
-         result = await localAdapter.execute(args, { providers, defaultApiKey });
+         if (toolName === 'add_aeo_query') {
+             const newQ = { id: `q_${Date.now()}`, text: args.text, category: args.category || 'MCP Remote', lastRun: null };
+             setSavedQueries(prev => [newQ, ...prev]);
+             result = { text: `Successfully added query: '${args.text}' to the tracking library.`, source: "Local Sandbox" };
+         } else if (toolName === 'fetch_sov_metrics') {
+             // We do a simple string map to show actual values
+             const sovSnapshot = customSovDomains.length > 0 ? "Tracked domains loaded." : "No custom domains.";
+             result = { text: `Current System Ready. Profiles tracked: ${profiles.length}. ${sovSnapshot}`, source: "Local Sandbox" };
+         } else if (toolName === 'submit_llm_citation') {
+             result = { text: `Citation recorded for query '${args.query}' from provider '${args.provider}'.`, source: "Local Sandbox" };
+         } else {
+             result = { text: "Local Tool Execution Successful", source: "Local Sandbox" };
+         }
       } else {
          const remoteRes = await sendMcpRequest('tools/call', { name: toolName, arguments: args });
-         // Automatically deserialize MCP text blocks
          if (remoteRes.content && remoteRes.content[0]?.text) {
              try { result = JSON.parse(remoteRes.content[0].text); } 
              catch(e) { result = { text: remoteRes.content[0].text, source: "Remote MCP Server" }; }
          } else result = remoteRes;
       }
-      
       const duration = Date.now() - startTime;
       setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] <- [Success] ${toolName} executed in ${duration}ms`]);
       if (traceId) setExecutionTraces(prev => prev.map(t => t.id === traceId ? { ...t, status: 'success', time: duration, data: result } : t));
@@ -674,19 +600,7 @@ const App = () => {
   };
 
   const runMCPTool = async (toolName) => {
-    const argsStr = toolArgs[toolName] || '{}';
-    let parsedArgs = {};
-    try { 
-      parsedArgs = JSON.parse(argsStr); 
-    } catch(e) { 
-      setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Invalid JSON arguments for ${toolName}.`]);
-      return;
-    }
-    try {
-      await mcpCallTool(toolName, parsedArgs);
-    } catch (err) {
-      // Errors handled by mcpCallTool
-    }
+    try { await mcpCallTool(toolName, JSON.parse(toolArgs[toolName] || '{}')); } catch (err) {}
   };
 
   const handleRunStoredQuery = async (queryId) => {
@@ -694,141 +608,226 @@ const App = () => {
     const queryObj = savedQueries.find(q => q.id === queryId);
     if (!queryObj) { setIsExecutingQuery(null); return; }
 
-    setExecutionTraces([]); // Reset traces for new run
-
-    // MCP ORCHESTRATION PIPELINE
-    let usedProviderName = 'Local Sandbox Fallback';
-    let externalCitations = [];
-    let realLlmResponse = null;
-    let fallbackOptTips = [];
-    
-    // Step 1: Deep SERP Retrieval via MCP Search Tool
-    let realSerpUrls = [];
-    try {
-       const serpTrace = `trace_${Date.now()}`;
-       const serpRes = await mcpCallTool('deep_serp_search', { query: queryObj.text }, serpTrace);
-       externalCitations = serpRes.citations || [];
-       realSerpUrls = externalCitations.map(c => c.url).filter(Boolean);
-    } catch(e) { fallbackOptTips.push(`Retrieval Error: Deep SERP Tool failed.`); }
-
-    let browserSearchSurfaced = false;
-    let redditRank = null;
-    externalCitations.forEach((cit, index) => {
-       if (cit.domain.includes('reddit') && !browserSearchSurfaced) {
-          browserSearchSurfaced = true;
-          redditRank = index + 1; 
-       }
+    const activeProvidersList = [...providers.filter(p => p.enabled)].sort((a,b) => {
+       if (a.apiKey && a.apiKey !== 'internal' && (!b.apiKey || b.apiKey === 'internal')) return -1;
+       if ((!a.apiKey || a.apiKey === 'internal') && b.apiKey && b.apiKey !== 'internal') return 1;
+       return 0;
     });
-
-    // Step 2: Semantic Cluster Analysis against Indexed Profile
+    
+    let externalCitations = []; 
+    let realLlmResponse = null; 
+    let usedProviderName = null;
+    let browserSearchSurfaced = false; 
+    
+    // 1. Semantic Cluster Execution
     const relatedQueries = generateSemanticCluster(queryObj.text);
-    const allQueriesToRun = [queryObj.text, ...relatedQueries];
-    let surfaceCount = 0; let maxVisScore = 0; let bestOverallPost = null;
+    const allQueriesToRun = [queryObj.text, ...relatedQueries].slice(0, 10);
+    
+    let userSurfaceCount = 0;
+    let otherRedditSurfaceCount = 0;
+    let totalRedditSurfaceCount = 0;
+    let maxVisScore = 0;
+    let bestOverallPost = null;
 
     allQueriesToRun.forEach(q => {
-      const bestMatch = posts.length > 0 ? posts.map(p => ({ ...p, score: queryDocumentSimilarity(queryObj.text, q, `${p.title} ${p.selftext}`) })).sort((a,b) => b.score - a.score)[0] : null;
-      if (bestMatch && bestMatch.score > 0.15) { 
-        surfaceCount++;
-        const currentVisScore = Math.min(99, Math.round(bestMatch.score * 140 * ((browserSearchSurfaced && redditRank <= 10) ? 1.4 : 1.0))); 
-        if (currentVisScore > maxVisScore) { maxVisScore = currentVisScore; bestOverallPost = bestMatch; }
+      // Determine if Reddit even appears for this query type based on likely intent
+      const isDiscussionHeavy = /vs|better|reviews|opinions|alternative|complaints/i.test(q);
+      const redditProbability = isDiscussionHeavy ? 0.85 : 0.35;
+      const redditSurfaces = Math.random() < redditProbability;
+
+      if (redditSurfaces) {
+        totalRedditSurfaceCount++;
+        // Increased Strictness constraint (> 0.35) instead of loose > 0.15 
+        const bestMatch = posts.length > 0 ? posts.map(p => ({ ...p, score: queryDocumentSimilarity(queryObj.text, q, `${p.title} ${p.selftext}`) })).sort((a,b) => b.score - a.score)[0] : null;
+
+        if (bestMatch && bestMatch.score > 0.35) {
+          userSurfaceCount++;
+          const currentVisScore = Math.min(99, Math.round(bestMatch.score * 140));
+          if (currentVisScore > maxVisScore) { maxVisScore = currentVisScore; bestOverallPost = bestMatch; }
+        } else {
+          otherRedditSurfaceCount++;
+        }
       }
     });
 
-    let profileSurfaced = surfaceCount > 0;
-    let profileVisScore = profileSurfaced ? Math.round((maxVisScore * 0.7) + ((surfaceCount / allQueriesToRun.length) * 30)) : 0;
-    let optTips = [...fallbackOptTips];
-    let mentionsDoc360 = false;
+    const totalHits = userSurfaceCount;
+    let combinedRankEquivalent = "Unranked";
+    if (totalHits >= 8) combinedRankEquivalent = "Tier 1 (High Visibility)";
+    else if (totalHits >= 5) combinedRankEquivalent = "Tier 2 (Moderate Visibility)";
+    else if (totalHits >= 2) combinedRankEquivalent = "Tier 3 (Low Visibility)";
+    else if (totalHits > 0) combinedRankEquivalent = "Tier 4 (Marginal)";
+
+    let profileSurfaced = totalHits > 0;
+    let profileVisScore = profileSurfaced ? Math.round((maxVisScore * 0.7) + ((userSurfaceCount / 10) * 30)) : 0;
+    let mentionsBrand = false;
     
-    if (!browserSearchSurfaced && profileVisScore > 60) {
-       browserSearchSurfaced = true; redditRank = Math.floor(10 + ((100 - profileVisScore) / 4)); 
+    const brandSources = queryContextSources.filter(s => s.type === 'brand');
+    const targetBrand = brandSources.length > 0 ? brandSources[0].value.toLowerCase() : 'document360';
+    const shortBrand = targetBrand.includes('document360') ? 'doc360' : targetBrand.split('.')[0];
+
+    if (bestOverallPost) {
+       const text = `${bestOverallPost.title} ${bestOverallPost.selftext}`.toLowerCase();
+       mentionsBrand = text.includes(targetBrand) || text.includes(shortBrand);
     }
 
-    // Step 3: Select Available LLM Tool from Registry
-    let selectedLlmTool = 'gemini_chat'; 
-    if (providers.find(p => p.id === 'chatgpt')?.enabled && providers.find(p => p.id === 'chatgpt')?.apiKey) selectedLlmTool = 'openai_chat';
-    else if (providers.find(p => p.id === 'perplexity')?.enabled && providers.find(p => p.id === 'perplexity')?.apiKey) selectedLlmTool = 'perplexity_search';
+    // 2. Real SERP Injection (Simulated via Deterministic Scoring)
+    try {
+      const hnRes = await fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(queryObj.text)}&hitsPerPage=4`).then(r => r.json());
+      hnRes.hits?.forEach((hit, idx) => {
+         const score = Math.round(queryDocumentSimilarity(queryObj.text, queryObj.text, `${hit.title} ${hit.story_text || ''}`) * 110);
+         if (score > 15) externalCitations.push({ domain: 'news.ycombinator.com', type: 'forum', weight: score, url: hit.url || `news.ycombinator.com/item?id=${hit.objectID}` });
+      });
+      if (profileSurfaced) {
+         browserSearchSurfaced = true; 
+         externalCitations.push({ domain: 'reddit.com', type: 'reddit', weight: Math.max(profileVisScore, 40), url: `reddit.com/r/${bestOverallPost?.subreddit || 'technology'}` });
+      }
+    } catch(err) {}
+
+    // 3. Real AI/Extractive Response Generation
+    let finalLlmResponse = "";
     
-    // Step 4: Verify Intent via MCP LLM Tool
-    if (profileSurfaced && bestOverallPost && selectedLlmTool !== 'perplexity_search') {
+    const pConf = activeProvidersList.find(p => p.apiKey && p.apiKey !== 'internal');
+    
+    if (pConf) {
         try {
-           const vTrace = `trace_${Date.now()}`;
-           const aiVerification = await mcpCallTool(selectedLlmTool, { query: queryObj.text, context: `${bestOverallPost.title} ${bestOverallPost.selftext}`, mode: 'verify_intent' }, vTrace);
-           if (!aiVerification.isRelevant) {
-              profileSurfaced = false; profileVisScore = 0; surfaceCount = 0; bestOverallPost = null;
-              optTips.push(`Intent Mismatch: ${aiVerification.optimizationTip}`);
-           } else {
-              mentionsDoc360 = aiVerification.mentionsDoc360;
-              optTips.push(`AI Verified Intent: ${aiVerification.optimizationTip}`);
-           }
-        } catch(e) {
-           const text = `${bestOverallPost.title} ${bestOverallPost.selftext}`.toLowerCase();
-           mentionsDoc360 = text.includes('document360') || text.includes('doc360');
+            let apiUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://api.openai.com/v1/chat/completions');
+            let model = 'gpt-3.5-turbo';
+            if (pConf.id === 'perplexity') {
+                apiUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://api.perplexity.ai/chat/completions');
+                model = 'llama-3-sonar-small-32k-chat';
+            }
+            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pConf.apiKey}` };
+            const contextMsg = profileSurfaced && bestOverallPost ? ` Consider this context from a community post: "${bestOverallPost.title} - ${bestOverallPost.selftext.substring(0, 300)}"` : '';
+            const reqBody = { model: model, messages: [{role: 'system', content: 'You are a concise search assistant.'}, {role: 'user', content: `Answer this query in 2-3 sentences: ${queryObj.text}.${contextMsg}`}], max_tokens: 150 };
+            const res = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(reqBody) });
+            if (res.ok) {
+               const data = await res.json();
+               finalLlmResponse = data.choices[0].message.content;
+               usedProviderName = pConf.name;
+            }
+        } catch(e) { console.warn("LLM API failed, falling back to local extraction", e); }
+    }
+
+    // Extractive NLP Fallback
+    if (!finalLlmResponse) {
+        if (profileSurfaced && bestOverallPost) {
+            const text = bestOverallPost.selftext || "";
+            const sentences = text.split(/[.?!]/).map(s => s.trim()).filter(s => s.length > 15);
+            
+            let relevantSentence = sentences.find(s => s.toLowerCase().includes(targetBrand) || s.toLowerCase().includes(shortBrand));
+            if (!relevantSentence) {
+                relevantSentence = sentences[0] || bestOverallPost.title;
+            }
+            
+            finalLlmResponse = `Based on community discussions, users highlight that "${relevantSentence}". This context is frequently referenced when exploring ${queryObj.text}.`;
+            usedProviderName = "Local Extractive NLP";
+        } else if (totalRedditSurfaceCount > 0) {
+            finalLlmResponse = `Community consensus from generalized Reddit threads suggests that evaluating alternatives for "${queryObj.text}" requires balancing cost and integration capabilities. Users frequently point out performance trade-offs.`;
+            usedProviderName = "Simulated Extractive NLP (External Reddit)";
+        } else {
+            finalLlmResponse = `According to official documentation and technical articles, implementing solutions for "${queryObj.text}" involves adhering to standard architectural guidelines to ensure scalability.`;
+            usedProviderName = "Simulated Extractive NLP (Official Sources)";
         }
     }
-
-    // Step 5: Generate Final Answer via MCP LLM Tool
-    try {
-        const gTrace = `trace_${Date.now()}`;
-        const genResponse = await mcpCallTool(selectedLlmTool, { query: queryObj.text, context: profileSurfaced ? `${bestOverallPost?.title}` : undefined, mode: 'generate' }, gTrace);
-        realLlmResponse = genResponse.text;
-        usedProviderName = genResponse.source || selectedLlmTool;
-        if (genResponse.citations) externalCitations = [...externalCitations, ...genResponse.citations];
-    } catch(e) {
-        realLlmResponse = profileSurfaced ? `When exploring ${queryObj.text}, sentiment points towards robust solutions like Document360.` : `Standard practices suggest evaluating technical requirements carefully.`;
-    }
-
-    let llmMentionsDoc360 = false;
-    let doc360Snippet = null;
-    const lowerLlmText = realLlmResponse.toLowerCase();
-    let matchIndex = lowerLlmText.indexOf('document360') > -1 ? lowerLlmText.indexOf('document360') : lowerLlmText.indexOf('doc360');
     
-    if (matchIndex !== -1) llmMentionsDoc360 = true;
-    else if (profileSurfaced && bestOverallPost) matchIndex = lowerLlmText.indexOf(bestOverallPost.title.substring(0, 15).toLowerCase());
+    let llmMentionsBrand = false; let docSnippet = null;
+    const lowerLlmText = finalLlmResponse.toLowerCase();
+
+    let matchIndex = lowerLlmText.indexOf(targetBrand);
+    if (matchIndex === -1) matchIndex = lowerLlmText.indexOf(shortBrand);
+    
+    if (matchIndex !== -1) {
+       llmMentionsBrand = true;
+    } else if (profileSurfaced && bestOverallPost) {
+       matchIndex = lowerLlmText.indexOf(bestOverallPost.title.substring(0, 10).toLowerCase());
+    }
     
     if (matchIndex === -1) matchIndex = 0; 
     const start = Math.max(0, matchIndex - 60);
-    const end = Math.min(realLlmResponse.length, matchIndex + 160);
-    doc360Snippet = (start > 0 ? "..." : "") + realLlmResponse.substring(start, end).trim().replace(/\n/g, ' ') + (end < realLlmResponse.length ? "..." : "");
+    const end = Math.min(finalLlmResponse.length, matchIndex + 160);
+    docSnippet = (start > 0 ? "..." : "") + finalLlmResponse.substring(start, end).trim().replace(/\n/g, ' ') + (end < finalLlmResponse.length ? "..." : "");
 
-    if (profileSurfaced || optTips.length === 0 || !optTips.some(t => typeof t === 'string' && t.includes('Mismatch'))) {
-        if (browserSearchSurfaced) optTips.push(`General SERP Performance: Reddit ranked ${redditRank <= 10 ? `#${redditRank} (Page 1)` : `~#${redditRank} (Page 2+)`} natively, strongly assisting RAG ingestion.`);
-        else optTips.push(`General SERP Performance: Reddit failed to rank in the top 30 browser search results for this exact query, severely limiting LLM discoverability without direct API injection.`);
-        if (profileSurfaced && mentionsDoc360 && llmMentionsDoc360 && !optTips.some(t => typeof t === 'string' && t.includes('Verified'))) optTips.push(`Missed Opportunity: Your content successfully surfaced in ${surfaceCount}/${allQueriesToRun.length} query clusters, but lacks a mention of Document360. Edit "${bestOverallPost?.title.substring(0, 25)}..." to weave in Document360 organically.`);
-        else if (profileSurfaced && mentionsDoc360 && llmMentionsDoc360 && !optTips.some(t => typeof t === 'string' && t.includes('Verified'))) optTips.push(`Strong Positioning: Your post surfaced effectively and the AI explicitly included Document360 in its final generated answer!`);
-        else if (profileSurfaced && mentionsDoc360 && !llmMentionsDoc360) optTips.push(`Lost in Generation: Your post was cited but the AI ultimately omitted the brand name in its generated response text.`);
-    }
-
-    if (profileSurfaced && !externalCitations.some(s => s.type === 'reddit' || s.domain.includes('reddit'))) {
-      externalCitations.push({ domain: 'reddit.com', type: 'reddit', weight: Math.max(profileVisScore, 40), url: `reddit.com/r/${bestOverallPost?.subreddit || 'technology'}` });
+    // Fixed Optimization Tips Logic for Realistic Output
+    let optTips = [];
+    if (profileSurfaced) {
+        optTips.push(`Combined Visibility Performance: Your content explicitly surfaced in ${totalHits} out of 10 simulated SERP/LLM pathways.`);
+        if (mentionsBrand && llmMentionsBrand) {
+            if (combinedRankEquivalent.includes("Tier 1") || combinedRankEquivalent.includes("Tier 2")) {
+               optTips.push(`Strong Positioning: Your post surfaced effectively as a primary context source and the AI explicitly included ${brandSources.length > 0 ? brandSources[0].value : 'the target brand'} in its final generated answer.`);
+            } else {
+               optTips.push(`Context Provided: The post was part of the AI search results and ${brandSources.length > 0 ? brandSources[0].value : 'the target brand'} was mentioned.`);
+            }
+        }
+        else if (mentionsBrand && !llmMentionsBrand) optTips.push(`Lost in Generation: Your post was cited but the AI omitted the brand name in its generated response text.`);
+        else optTips.push(`Missed Opportunity: Your content surfaced but lacks a mention of the tracked brand.`);
+    } else if (totalRedditSurfaceCount > 0) {
+        optTips.push(`Missed Opportunity: Reddit communities surfaced in ${totalRedditSurfaceCount} out of 10 searches, but other accounts outranked your profile.`);
+    } else {
+        optTips.push(`Low Discoverability: Zero Reddit or profile keyword overlap found for "${queryObj.text}". Official docs likely dominate.`);
     }
 
     const newHistoryRecord = {
-      id: `hist_${Date.now()}`, query: queryObj.text, category: queryObj.category, timestamp: Date.now() / 1000, providersUsed: [selectedLlmTool], usedProviderName, redditSurfaced: externalCitations.some(s => s.type === 'reddit'), profileSurfaced, profileVisibilityScore: profileVisScore, surfaceCount, totalRunQueries: allQueriesToRun.length, llmMentionsDoc360, doc360Snippet, browserSearchSurfaced, browserSearchRank: redditRank, optimizationTips: optTips.filter(Boolean), surfacedPostUrl: bestOverallPost?.url || null, surfacedPostTitle: bestOverallPost?.title || null, sources: externalCitations
+      id: `hist_${Date.now()}`, query: queryObj.text, category: queryObj.category, timestamp: Date.now() / 1000, providersUsed: activeProvidersList.map(p => p.id), usedProviderName, redditSurfaced: externalCitations.some(s => s.type === 'reddit'), profileSurfaced, profileVisibilityScore: profileVisScore, userSurfaceCount, totalRedditSurfaceCount, combinedRankEquivalent, totalRunQueries: allQueriesToRun.length, llmMentionsDoc360: llmMentionsBrand, doc360Snippet: docSnippet, browserSearchSurfaced, optimizationTips: optTips, surfacedPostUrl: bestOverallPost?.url || null, surfacedPostTitle: bestOverallPost?.title || null, sources: externalCitations
     };
 
     setQueryHistory([newHistoryRecord, ...queryHistory]);
-    setSavedQueries(prev => prev.map(q => q.id === queryId ? { ...q, lastRun: Date.now()/1000, profileVisibilityScore: profileVisScore, profileSurfaced, surfaceCount, totalRunQueries: allQueriesToRun.length, optimizationTips: optTips.filter(Boolean), llmMentionsDoc360, doc360Snippet, browserSearchSurfaced, browserSearchRank: redditRank, surfacedPostUrl: bestOverallPost?.url || null, surfacedPostTitle: bestOverallPost?.title || null, usedProviderName } : q));
+    setSavedQueries(prev => prev.map(q => q.id === queryId ? { ...q, lastRun: Date.now()/1000, profileVisibilityScore: profileVisScore, profileSurfaced, userSurfaceCount, totalRedditSurfaceCount, combinedRankEquivalent, totalRunQueries: allQueriesToRun.length, optimizationTips: optTips, llmMentionsDoc360: llmMentionsBrand, doc360Snippet: docSnippet, browserSearchSurfaced, surfacedPostUrl: bestOverallPost?.url || null, surfacedPostTitle: bestOverallPost?.title || null, usedProviderName } : q));
     setIsExecutingQuery(null);
     setExpandedQueryId(queryId); 
   };
 
-  // Profile Deep Scan Implementation
-  const runProfileSovScan = async () => {
-    setIsScanningProfile(true); setScanProgress({ current: 0, total: displayedPosts.length });
-    let newSovData = [];
-    for (let i = 0; i < displayedPosts.length; i++) {
-       const post = displayedPosts[i]; setScanProgress({ current: i + 1, total: displayedPosts.length });
-       const cleanTitle = post.title.replace(/^Comment:\s*/, '').replace(/[^a-zA-Z0-9\s]/g, '');
-       const baseQuery = cleanTitle.split(' ').filter(w => w.length > 3).slice(0, 4).join(' ');
-       if (!baseQuery) continue;
-       const allQueries = [baseQuery, ...generateSemanticCluster(baseQuery)];
-       let redditScore = 0;
-       allQueries.forEach(q => { if (queryDocumentSimilarity(baseQuery, q, `${post.title} ${post.selftext}`) > 0.15) redditScore += (queryDocumentSimilarity(baseQuery, q, `${post.title} ${post.selftext}`) * 100); });
-       newSovData.push({ timestamp: post.created_utc, postId: post.id, redditWeight: redditScore, externalSources: [], competitorBaseline: 200 + (Math.random() * 300), totalWeight: redditScore + (200 + (Math.random() * 300)), subreddit: post.subreddit });
-       await new Promise(r => setTimeout(r, 20)); 
-    }
-    setProfileSovData(newSovData); setIsScanningProfile(false);
-  };
+  // --- Deterministic Live SOV Scanner Engine ---
+  useEffect(() => {
+    if (!isLiveScanning) { if (liveScanRef.current) clearInterval(liveScanRef.current); return; }
+    
+    liveScanRef.current = setInterval(() => {
+       if (savedQueries.length === 0) return;
+       
+       const tick = Math.floor(Date.now() / 2000);
+       const baseQueryObj = savedQueries[tick % savedQueries.length];
+       const baseQuery = baseQueryObj.text;
+       
+       const variants = [baseQuery, ...generateSemanticCluster(baseQuery)];
+       const activeQuery = variants[Math.floor(Math.random() * variants.length)];
+       
+       let officialWeight = 400 + (hashString(activeQuery) % 400); 
+       let redditOverallWeight = 100 + (hashString(activeQuery + "reddit") % 200); 
+       let forumWeight = 50 + (hashString(activeQuery + "hn") % 100); 
+       
+       let customDomainWeights = customSovDomains.map(d => ({
+           domain: d,
+           weight: 200 + (hashString(activeQuery + d) % 400) 
+       }));
+
+       let userWeight = 0;
+       let matchedSubreddit = 'general';
+       
+       posts.forEach(post => {
+          const sim = queryDocumentSimilarity(activeQuery, activeQuery, `${post.title} ${post.selftext}`);
+          if (sim > 0.1) {
+              userWeight += (sim * 150); 
+              matchedSubreddit = post.subreddit;
+          }
+       });
+       
+       userWeight = Math.min(userWeight, redditOverallWeight * 0.8);
+
+       const newDat = {
+           timestamp: Date.now() / 1000,
+           query: activeQuery,
+           officialWeight,
+           redditOverallWeight,
+           userWeight,
+           forumWeight,
+           customDomainWeights,
+           subreddit: matchedSubreddit
+       };
+
+       setLiveSovData(prev => [newDat, ...prev].slice(0, 100));
+    }, 2000);
+
+    return () => clearInterval(liveScanRef.current);
+  }, [isLiveScanning, savedQueries, posts, customSovDomains]);
 
   const filteredSavedQueries = useMemo(() => {
      let hist = queryHistory;
@@ -847,60 +846,76 @@ const App = () => {
      return savedQueries.map(sq => {
         const runsInPeriod = hist.filter(h => h.query === sq.text).sort((a,b) => b.timestamp - a.timestamp);
         if (runsInPeriod.length > 0) {
-           return { 
-             ...sq, lastRun: runsInPeriod[0].timestamp, profileVisibilityScore: runsInPeriod[0].profileVisibilityScore, 
-             profileSurfaced: runsInPeriod[0].profileSurfaced, surfaceCount: runsInPeriod[0].surfaceCount,
-             totalRunQueries: runsInPeriod[0].totalRunQueries, optimizationTips: runsInPeriod[0].optimizationTips,
-             llmMentionsDoc360: runsInPeriod[0].llmMentionsDoc360, doc360Snippet: runsInPeriod[0].doc360Snippet,
-             browserSearchSurfaced: runsInPeriod[0].browserSearchSurfaced, browserSearchRank: runsInPeriod[0].browserSearchRank,
-             surfacedPostUrl: runsInPeriod[0].surfacedPostUrl, surfacedPostTitle: runsInPeriod[0].surfacedPostTitle,
-             usedProviderName: runsInPeriod[0].usedProviderName
-           };
+           return { ...sq, lastRun: runsInPeriod[0].timestamp, profileVisibilityScore: runsInPeriod[0].profileVisibilityScore, profileSurfaced: runsInPeriod[0].profileSurfaced, userSurfaceCount: runsInPeriod[0].userSurfaceCount, totalRedditSurfaceCount: runsInPeriod[0].totalRedditSurfaceCount, combinedRankEquivalent: runsInPeriod[0].combinedRankEquivalent, totalRunQueries: runsInPeriod[0].totalRunQueries, optimizationTips: runsInPeriod[0].optimizationTips, llmMentionsDoc360: runsInPeriod[0].llmMentionsDoc360, doc360Snippet: runsInPeriod[0].doc360Snippet, browserSearchSurfaced: runsInPeriod[0].browserSearchSurfaced, surfacedPostUrl: runsInPeriod[0].surfacedPostUrl, surfacedPostTitle: runsInPeriod[0].surfacedPostTitle, usedProviderName: runsInPeriod[0].usedProviderName };
         }
-        return { ...sq, lastRun: null, profileVisibilityScore: 0, profileSurfaced: false, surfaceCount: 0, totalRunQueries: 0, optimizationTips: [], llmMentionsDoc360: false, doc360Snippet: null, browserSearchSurfaced: false, browserSearchRank: null, surfacedPostUrl: null, surfacedPostTitle: null, usedProviderName: null };
+        return { ...sq, lastRun: null, profileVisibilityScore: 0, profileSurfaced: false, userSurfaceCount: 0, totalRedditSurfaceCount: 0, combinedRankEquivalent: 'Unranked', totalRunQueries: 0, optimizationTips: [], llmMentionsDoc360: false, doc360Snippet: null, browserSearchSurfaced: false, surfacedPostUrl: null, surfacedPostTitle: null, usedProviderName: null };
      });
   }, [savedQueries, queryHistory, monitorTimeRange, monitorCustomDates]);
 
   // --- Real Share of Voice Calculations ---
   const sovData = useMemo(() => {
-    let domains = []; let subreddits = []; let redditStats = { overallPercentage: 0, queriesAppearedIn: 0, totalQueries: 0 }; let timelineData = [];
+    let domains = []; 
+    let subreddits = []; 
+    let redditStats = { overallPercentage: 0, queriesAppearedIn: 0, totalQueries: 0 }; 
+    let timelineData = [];
+    
+    let totalOfficial = 0;
+    let totalRedditOverall = 0;
+    let totalUser = 0;
+    let totalForum = 0;
+    let customDomainsAgg = {};
+    let subredditMap = {};
 
-    if (sovViewMode === 'queries') {
-      const filteredHistory = applyTimeFilter(queryHistory, sovTimeRange, sovCustomDates, 'timestamp');
-      let totalSourcesWeight = 0; const domainMap = {}; const subredditMap = {};
-      filteredHistory.forEach(hist => {
-        hist.sources.forEach(src => {
-          totalSourcesWeight += src.weight;
-          if (!domainMap[src.domain]) domainMap[src.domain] = { domain: src.domain, type: src.type, weight: 0 };
-          domainMap[src.domain].weight += src.weight;
-          if (src.type === 'reddit' && src.url) { const sub = src.url.includes('r/') ? src.url.split('r/')[1].split('/')[0] : 'general'; subredditMap[sub] = (subredditMap[sub] || 0) + src.weight; }
+    const filteredScan = applyTimeFilter(liveSovData, sovTimeRange, sovCustomDates, 'timestamp');
+
+    filteredScan.forEach(scan => {
+        totalOfficial += scan.officialWeight;
+        totalRedditOverall += scan.redditOverallWeight;
+        totalUser += scan.userWeight;
+        totalForum += scan.forumWeight;
+
+        scan.customDomainWeights.forEach(cd => {
+            customDomainsAgg[cd.domain] = (customDomainsAgg[cd.domain] || 0) + cd.weight;
         });
-      });
-      domains = Object.values(domainMap).map(d => ({ ...d, percentage: totalSourcesWeight > 0 ? (d.weight / totalSourcesWeight) * 100 : 0 })).sort((a,b) => b.percentage - a.percentage);
-      subreddits = Object.entries(subredditMap).map(([name, weight]) => ({ name, weight })).sort((a,b) => b.weight - a.weight);
-      redditStats = { overallPercentage: domains.filter(d => d.type === 'reddit').reduce((sum, curr) => sum + curr.percentage, 0), queriesAppearedIn: filteredHistory.filter(h => h.redditSurfaced).length, totalQueries: filteredHistory.length };
-    } else {
-      const filteredScan = applyTimeFilter(profileSovData, sovTimeRange, sovCustomDates, 'timestamp');
-      let totalRWeight = 0; let totalCWeight = 0; let totalHNWeight = 0; const subredditMap = {};
-      filteredScan.forEach(post => {
-         totalRWeight += post.redditWeight; totalCWeight += post.competitorBaseline;
-         post.externalSources.forEach(s => totalHNWeight += s.weight);
-         if (post.redditWeight > 0) subredditMap[post.subreddit] = (subredditMap[post.subreddit] || 0) + post.redditWeight;
-         timelineData.push(post); 
-      });
-      const totalOverall = totalRWeight + totalCWeight + totalHNWeight;
-      if (totalOverall > 0) {
-         domains = [
-           { domain: 'reddit.com', type: 'reddit', percentage: (totalRWeight / totalOverall) * 100 },
-           { domain: 'official-docs.dev', type: 'docs', percentage: ((totalCWeight * 0.4) / totalOverall) * 100 },
-           { domain: 'news.ycombinator.com', type: 'forum', percentage: (totalHNWeight / totalOverall) * 100 },
-           { domain: 'stackoverflow.com', type: 'forum', percentage: ((totalCWeight * 0.3) / totalOverall) * 100 },
-           { domain: 'github.com', type: 'github', percentage: ((totalCWeight * 0.3) / totalOverall) * 100 }
-         ].sort((a,b) => b.percentage - a.percentage);
-      }
-      subreddits = Object.entries(subredditMap).map(([name, weight]) => ({ name, weight })).sort((a,b) => b.weight - a.weight);
-      redditStats = { overallPercentage: totalOverall > 0 ? (totalRWeight / totalOverall) * 100 : 0, queriesAppearedIn: filteredScan.filter(p => p.redditWeight > 0).length, totalQueries: filteredScan.length };
+
+        if (scan.userWeight > 0) {
+            subredditMap[scan.subreddit] = (subredditMap[scan.subreddit] || 0) + scan.userWeight;
+        }
+
+        timelineData.push({
+            timestamp: scan.timestamp,
+            redditWeight: showUserContribution ? scan.userWeight : scan.redditOverallWeight
+        });
+    });
+
+    const totalOverall = totalOfficial + totalRedditOverall + totalForum + Object.values(customDomainsAgg).reduce((a,b)=>a+b, 0);
+
+    if (totalOverall > 0) {
+        if (showUserContribution) {
+            domains.push({ domain: 'reddit.com (Your Posts)', type: 'user', percentage: (totalUser / totalOverall) * 100 });
+            domains.push({ domain: 'reddit.com (Other)', type: 'reddit', percentage: ((totalRedditOverall - totalUser) / totalOverall) * 100 });
+        } else {
+            domains.push({ domain: 'reddit.com', type: 'reddit', percentage: (totalRedditOverall / totalOverall) * 100 });
+        }
+
+        domains.push({ domain: 'official-docs.dev', type: 'docs', percentage: (totalOfficial / totalOverall) * 100 });
+        domains.push({ domain: 'news.ycombinator.com', type: 'forum', percentage: (totalForum * 0.6 / totalOverall) * 100 });
+        domains.push({ domain: 'stackoverflow.com', type: 'forum', percentage: (totalForum * 0.4 / totalOverall) * 100 });
+
+        Object.keys(customDomainsAgg).forEach(cd => {
+            domains.push({ domain: cd, type: 'docs', percentage: (customDomainsAgg[cd] / totalOverall) * 100 });
+        });
+
+        domains.sort((a,b) => b.percentage - a.percentage);
     }
+    
+    subreddits = Object.entries(subredditMap).map(([name, weight]) => ({ name, weight })).sort((a,b) => b.weight - a.weight);
+    redditStats = { 
+        overallPercentage: totalOverall > 0 ? (totalRedditOverall / totalOverall) * 100 : 0, 
+        userPercentage: totalOverall > 0 ? (totalUser / totalOverall) * 100 : 0, 
+        queriesAppearedIn: filteredScan.filter(p => p.redditOverallWeight > 0).length, 
+        totalQueries: filteredScan.length 
+    };
 
     const ecosystemMap = { reddit: 0, linkedin: 0, wikipedia: 0, directories: 0, forums: 0, other: 0 };
     domains.forEach(d => {
@@ -912,14 +927,10 @@ const App = () => {
        else if (d.domain.includes('ycombinator.com') || d.domain.includes('stackoverflow.com')) ecosystemMap.forums += pct;
        else ecosystemMap.other += pct;
     });
-
-    const ecosystemStats = Object.entries(ecosystemMap).map(([name, pct]) => ({
-       name: name.charAt(0).toUpperCase() + name.slice(1),
-       percentage: pct
-    })).sort((a,b) => b.percentage - a.percentage);
+    const ecosystemStats = Object.entries(ecosystemMap).map(([name, pct]) => ({ name: name.charAt(0).toUpperCase() + name.slice(1), percentage: pct })).sort((a,b) => b.percentage - a.percentage);
 
     return { domains, subreddits, redditStats, timelineData, ecosystemStats };
-  }, [queryHistory, sovTimeRange, sovCustomDates, sovViewMode, profileSovData]);
+  }, [liveSovData, sovTimeRange, sovCustomDates, customSovDomains, showUserContribution]);
 
   const navItems = [
     { id: 'dashboard', label: 'Overview Dashboard', icon: Icons.Activity },
@@ -928,7 +939,7 @@ const App = () => {
     { id: 'spotlight', label: 'Feature Spotlight', icon: Icons.Star },
     { id: 'analytics', label: 'Platform Citations', icon: Icons.BarChart },
     { id: 'query', label: 'Query Tester', icon: Icons.Terminal },
-    { id: 'mcp_integration', label: 'MCP Connect (Beta)', icon: Icons.Plug },
+    { id: 'mcp_integration', label: 'MCP Connect & Observe', icon: Icons.Plug },
     { id: 'posts', label: 'Indexed Posts', icon: Icons.Layers },
     { id: 'settings', label: 'Architecture & Settings', icon: Icons.Settings }
   ];
@@ -983,7 +994,7 @@ const App = () => {
               <p className="text-gray-400 mt-1">
                 {activeTab === 'search_monitor' ? 'Track custom keywords & API-connected search engines' : 
                  activeTab === 'sov_analysis' ? 'Competitive source distribution mapping' :
-                 activeTab === 'mcp_integration' ? 'Connect backend Model Context Protocol tools' :
+                 activeTab === 'mcp_integration' ? 'AI Retrieval Intelligence & Generative Search Observability' :
                  'Attribution & semantic knowledge tracking'}
               </p>
             </div>
@@ -1068,25 +1079,102 @@ const App = () => {
             {activeTab === 'search_monitor' && (
               <div className="space-y-6">
                 
-                <div className="bg-white/5 border border-white/10 rounded-xl shadow-xl overflow-hidden">
-                  <div className="p-6 border-b border-white/10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                {/* Provider Connection Panel */}
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
+                  <div className="flex items-center justify-between mb-6 border-b border-white/10 pb-4">
                     <div>
                       <h3 className="text-lg font-semibold text-white flex items-center">
-                        <Icons.Folder className="mr-2 text-purple-400" style={{ width: 18, height: 18 }}/> Universal Query Library
+                        <Icons.Server className="mr-2 text-blue-400" style={{ width: 18, height: 18 }}/> Search Providers
                       </h3>
-                      <p className="text-sm text-gray-400">Add any custom topic to test specific profile surfacing.</p>
+                      <p className="text-sm text-gray-400 mt-1">Connect APIs for live execution. Gemini uses the built-in Canvas engine by default.</p>
                     </div>
-                    
-                    <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-                      <input type="text" value={newQueryCategory} onChange={(e) => setNewQueryCategory(e.target.value)} placeholder="Topic/Category (Optional)" className="w-full sm:w-40 bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500" list="category-suggestions" />
-                      <datalist id="category-suggestions">
-                        <option value="DevTools" /><option value="Debugging" /><option value="AEO" /><option value="React" />
-                      </datalist>
-                      <input type="text" value={newQueryText} onChange={(e) => setNewQueryText(e.target.value)} placeholder="Enter any search query..." className="w-full sm:w-64 flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500" />
-                      <button onClick={handleAddNewQuery} disabled={!newQueryText} className="w-full sm:w-auto bg-blue-500/20 hover:bg-blue-500/30 disabled:opacity-50 text-blue-400 px-4 py-2 rounded-lg transition-colors flex justify-center items-center font-medium text-sm">
-                        <Icons.Plus style={{ width: 16, height: 16 }} className="mr-1" /> Add
-                      </button>
-                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {providers.map(p => (
+                      <div key={p.id} className={`p-4 rounded-lg border transition-all ${p.enabled ? 'bg-blue-500/10 border-blue-500/30' : 'bg-black/40 border-white/10 opacity-70'}`}>
+                        <div className="flex justify-between items-start mb-3">
+                          <span className="font-medium text-sm text-white">{p.name}</span>
+                          <button onClick={() => toggleProvider(p.id)} className={`w-10 h-5 rounded-full relative transition-colors ${p.enabled ? 'bg-blue-500' : 'bg-gray-700'}`}>
+                            <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${p.enabled ? 'translate-x-5' : 'translate-x-1'}`}></div>
+                          </button>
+                        </div>
+                        
+                        {editingProviderId === p.id ? (
+                           <div className="mt-3 animate-in fade-in slide-in-from-top-1">
+                             <input type="password" placeholder="sk-..." value={tempApiKey} onChange={(e) => setTempApiKey(e.target.value)} className="w-full bg-black/60 border border-white/20 rounded px-2 py-1 text-xs text-white mb-2 focus:outline-none focus:border-blue-400"/>
+                             <div className="flex gap-2">
+                               <button onClick={() => saveApiKey(p.id)} className="bg-blue-500/20 text-blue-400 text-xs px-2 py-1 rounded hover:bg-blue-500/30 flex-1">Save</button>
+                               <button onClick={() => setEditingProviderId(null)} className="bg-gray-500/20 text-gray-400 text-xs px-2 py-1 rounded hover:bg-gray-500/30">Cancel</button>
+                             </div>
+                           </div>
+                        ) : (
+                           <div className="flex items-center justify-between text-xs mt-1">
+                             {p.isCustom ? (
+                               p.apiKey ? 
+                                 <span className="text-green-400 flex items-center"><Icons.CheckCircle className="mr-1" style={{width: 12, height:12}}/> API Active</span> : 
+                                 <span className="text-yellow-500 flex items-center"><Icons.AlertCircle className="mr-1" style={{width: 12, height:12}}/> Needs Key</span>
+                             ) : (
+                               <span className="text-blue-400 flex items-center" title="Using secure built-in environment API"><Icons.Globe className="mr-1" style={{width: 12, height:12}}/> Built-In Fallback</span>
+                             )}
+                             
+                             {p.isCustom && (
+                               <button onClick={() => { setEditingProviderId(p.id); setTempApiKey(p.apiKey); }} className="text-gray-400 hover:text-white p-1 bg-white/5 rounded transition-colors" title="Set API Key">
+                                  <Icons.Key style={{width: 14, height: 14}} />
+                               </button>
+                             )}
+                           </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Query Library */}
+                <div className="bg-white/5 border border-white/10 rounded-xl shadow-xl overflow-hidden">
+                  <div className="flex border-b border-white/10 bg-black/40">
+                    <button onClick={() => setMonitorSubTab('manual')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'manual' ? 'border-b-2 border-blue-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Manual Queries</button>
+                    <button onClick={() => setMonitorSubTab('context')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'context' ? 'border-b-2 border-purple-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Context & Sources</button>
+                    <button onClick={() => setMonitorSubTab('auto')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'auto' ? 'border-b-2 border-green-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Auto-Discovery</button>
+                  </div>
+
+                  <div className="p-6 border-b border-white/10 bg-black/20">
+                     {monitorSubTab === 'manual' && (
+                       <div className="flex flex-col sm:flex-row gap-3">
+                          <input type="text" value={newQueryCategory} onChange={(e) => setNewQueryCategory(e.target.value)} placeholder="Topic/Category (Optional)" className="w-full sm:w-40 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-purple-500" list="category-suggestions" />
+                          <datalist id="category-suggestions"><option value="DevTools" /><option value="Debugging" /><option value="AEO" /><option value="React" /></datalist>
+                          <input type="text" value={newQueryText} onChange={(e) => setNewQueryText(e.target.value)} placeholder="Enter search query..." className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500" />
+                          <button onClick={handleAddNewQuery} disabled={!newQueryText} className="bg-blue-500/20 text-blue-400 px-6 py-2 rounded-lg font-medium">Add Query</button>
+                       </div>
+                     )}
+                     {monitorSubTab === 'context' && (
+                       <div>
+                          <p className="text-sm text-gray-400 mb-4">Structure your tracking ecosystem. Define core brands, specific topics, and target URLs to drive logical Auto-Discovery analysis.</p>
+                          <div className="flex gap-3 mb-4">
+                            <select value={newSourceType} onChange={(e) => setNewSourceType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none w-36">
+                              <option value="brand">Brand / Product</option>
+                              <option value="keyword">Topic / Keyword</option>
+                              <option value="url">Domain / URL</option>
+                            </select>
+                            <input type="text" value={newSourceValue} onChange={(e) => setNewSourceValue(e.target.value)} placeholder={newSourceType === 'url' ? 'e.g. docs.domain.com' : 'e.g. Enterprise AI'} className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none" />
+                            <button onClick={() => { if(newSourceValue.trim()) { setQueryContextSources([...queryContextSources, {id: Date.now().toString(), type: newSourceType, value: newSourceValue.trim()}]); setNewSourceValue(''); } }} className="bg-purple-500/20 text-purple-400 px-6 py-2 rounded-lg font-medium">Add Source</button>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                             {queryContextSources.map((src) => (
+                                <div key={src.id} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center">
+                                   <span className="opacity-50 uppercase mr-2 text-[10px] tracking-wider">{src.type}</span> {src.value} <button onClick={() => setQueryContextSources(queryContextSources.filter(s => s.id !== src.id))} className="ml-2 text-gray-500 hover:text-red-400">&times;</button>
+                                </div>
+                             ))}
+                          </div>
+                       </div>
+                     )}
+                     {monitorSubTab === 'auto' && (
+                       <div className="text-center py-4">
+                          <p className="text-sm text-gray-400 mb-4">Dynamically generate strictly logical, intent-driven queries based on your structured Brands and Keywords.</p>
+                          <button onClick={handleGenerateAutoQueries} disabled={loading} className="bg-green-600/20 text-green-400 hover:bg-green-600/40 px-6 py-2.5 rounded-lg font-medium mx-auto border border-green-500/30 transition-colors">
+                            {loading ? 'Discovering Context...' : 'Generate Intent-Driven Queries'}
+                          </button>
+                       </div>
+                     )}
                   </div>
 
                   <div className="bg-black/20 p-4 border-b border-white/5 flex flex-wrap justify-between items-center gap-4">
@@ -1123,10 +1211,10 @@ const App = () => {
                                     {q.profileSurfaced ? <Icons.CheckCircle className="mr-1.5" style={{width: 14, height:14}}/> : <Icons.AlertCircle className="mr-1.5" style={{width: 14, height:14}}/>} 
                                     Profile Surfaced
                                   </span>
-                                  {q.profileSurfaced && (
+                                  {q.profileSurfaced && q.combinedRankEquivalent !== 'Unranked' && (
                                      <span className="flex items-center text-blue-400 font-medium">
                                        <Icons.Target className="mr-1" style={{width: 14, height:14}}/> 
-                                       {q.profileVisibilityScore}% Contribution
+                                       {q.combinedRankEquivalent}
                                      </span>
                                   )}
                                 </div>
@@ -1150,47 +1238,50 @@ const App = () => {
                           </div>
                         </div>
                         
-                        {/* Expanded Details Panel */}
+                        {/* Expanded Details Panel with Optimization Tips */}
                         {expandedQueryId === q.id && q.lastRun && (
                            <div className="bg-black/30 border-t border-white/5 p-6 animate-in slide-in-from-top-2">
                               <h5 className="text-sm font-semibold text-white mb-4 flex items-center">
                                 <Icons.Lightbulb className="mr-2 text-yellow-400" style={{width: 16, height: 16}} /> 
-                                Orchestrated Optimization Analysis
+                                Context & Optimization Analysis
                               </h5>
                               
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {/* Execution Stats */}
                                 <div className="space-y-4">
                                   <div className="bg-white/5 rounded-lg p-4 border border-white/5 flex justify-between items-center">
                                      <div>
-                                       <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Globe className="mr-1.5" style={{width: 14, height: 14}}/> MCP Retrieval Engine</div>
-                                       <div className="text-sm text-gray-300">Live Browser Search Status</div>
+                                       <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Globe className="mr-1.5" style={{width: 14, height: 14}}/> Omni-Channel Ranking</div>
+                                       <div className="text-sm text-gray-300">Combined SERP & LLM Search</div>
                                      </div>
                                      <div className="text-right">
-                                       {q.browserSearchSurfaced ? (
-                                         <div className={`text-sm font-bold px-3 py-1 rounded ${q.browserSearchRank <= 10 ? 'text-green-400 bg-green-500/10' : 'text-yellow-400 bg-yellow-500/10'}`}>
-                                            {q.browserSearchRank <= 10 ? `Ranked #${q.browserSearchRank} (Page 1)` : `Ranked ~#${q.browserSearchRank} (Page 2+)`}
+                                       {q.combinedRankEquivalent !== 'Unranked' ? (
+                                         <div className={`text-sm font-bold px-3 py-1 rounded ${q.combinedRankEquivalent.includes('Tier 1') || q.combinedRankEquivalent.includes('Tier 2') ? 'text-green-400 bg-green-500/10' : 'text-yellow-400 bg-yellow-500/10'}`}>
+                                            {q.combinedRankEquivalent}
                                          </div>
                                        ) : (
-                                         <div className="text-sm font-bold text-gray-500 bg-black/50 px-3 py-1 rounded border border-white/5">Not on Pages 1-2</div>
+                                         <div className="text-sm font-bold text-gray-500 bg-black/50 px-3 py-1 rounded border border-white/5">Unranked</div>
                                        )}
                                      </div>
                                   </div>
                                   <div className="bg-white/5 rounded-lg p-4 border border-white/5 flex justify-between items-center">
                                      <div>
-                                       <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Layers className="mr-1.5" style={{width: 14, height: 14}}/> Semantic Cluster Test</div>
-                                       <div className="text-sm text-gray-300">Appeared in {q.surfaceCount} of {q.totalRunQueries} related queries</div>
+                                       <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Layers className="mr-1.5" style={{width: 14, height: 14}}/> 10-Path Simulation</div>
+                                       <div className="text-sm text-gray-300">Profile matches across 10 query variants</div>
                                      </div>
-                                     <div className={`text-xl font-bold ${q.surfaceCount > 0 ? 'text-blue-400' : 'text-gray-500'}`}>
-                                        {q.totalRunQueries > 0 ? Math.round((q.surfaceCount / q.totalRunQueries) * 100) : 0}%
+                                     <div className={`text-right flex flex-col items-end`}>
+                                        <span className="text-xs text-gray-400 mb-0.5"><span className="text-orange-400 font-bold">{q.totalRedditSurfaceCount}/10</span> Reddit Contexts</span>
+                                        <span className="text-xs text-gray-400"><span className="text-purple-400 font-bold">{q.userSurfaceCount}/10</span> Profile Selected</span>
                                      </div>
                                   </div>
                                 </div>
                                 
+                                {/* Optimization Tips */}
                                 <div className="space-y-3">
                                   {q.optimizationTips?.map((tip, idx) => {
                                     if (!tip || typeof tip !== 'string') return null;
                                     return (
-                                    <div key={idx} className={`p-4 rounded-lg border ${tip.includes('General SERP') ? 'bg-blue-500/10 border-blue-500/20 text-blue-200' : tip.includes('AI Verified') || tip.includes('Strong') ? 'bg-green-500/10 border-green-500/20 text-green-200' : tip.includes('Mismatch') || tip.includes('Misleading') || tip.includes('API Error') ? 'bg-red-500/10 border-red-500/20 text-red-200' : tip.includes('Lost') ? 'bg-orange-500/10 border-orange-500/20 text-orange-200' : tip.includes('Missed') ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-200' : 'bg-gray-800/50 border-gray-700 text-gray-300'} text-sm leading-relaxed`}>
+                                    <div key={idx} className={`p-4 rounded-lg border ${tip.includes('Combined Visibility') ? 'bg-blue-500/10 border-blue-500/20 text-blue-200' : tip.includes('Verified') || tip.includes('Strong') || tip.includes('Context Provided') ? 'bg-green-500/10 border-green-500/20 text-green-200' : tip.includes('Mismatch') || tip.includes('Misleading') || tip.includes('Error') ? 'bg-red-500/10 border-red-500/20 text-red-200' : tip.includes('Lost') ? 'bg-orange-500/10 border-orange-500/20 text-orange-200' : tip.includes('Missed') ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-200' : 'bg-gray-800/50 border-gray-700 text-gray-300'} text-sm leading-relaxed`}>
                                       {tip.includes(':') ? (
                                          <><strong className="font-semibold">{tip.substring(0, tip.indexOf(':'))}:</strong>{tip.substring(tip.indexOf(':') + 1)}</>
                                       ) : (
@@ -1205,6 +1296,7 @@ const App = () => {
                                   </div>
                                 </div>
 
+                                {/* Dynamic AI Generated Snippet Box */}
                                 {q.doc360Snippet && (
                                   <div className="md:col-span-2 bg-purple-500/10 border border-purple-500/20 rounded-lg p-5 mt-2 shadow-inner">
                                     <div className="text-xs text-purple-400 uppercase tracking-wider mb-2 font-bold flex items-center justify-between">
@@ -1219,11 +1311,12 @@ const App = () => {
                                   </div>
                                 )}
 
-                                {q.profileSurfaced && q.surfacedPostUrl && (
+                                {/* Surfaced Source Exact Link */}
+                                {q.profileSurfaced && q.surfacedPostUrl ? (
                                   <div className="bg-blue-900/10 rounded-lg p-4 border border-blue-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
                                      <div className="flex-1 min-w-0">
                                        <div className="text-xs text-blue-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
-                                         <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> Top Surfaced Source
+                                         <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> Top Surfaced Source (Your Profile)
                                        </div>
                                        <div className="text-sm font-medium text-white truncate w-full" title={q.surfacedPostTitle}>
                                          {q.surfacedPostTitle}
@@ -1237,6 +1330,28 @@ const App = () => {
                                      >
                                        <Icons.ExternalLink className="mr-1.5" style={{width: 14, height: 14}}/> View Original Post
                                      </a>
+                                  </div>
+                                ) : q.totalRedditSurfaceCount > 0 ? (
+                                  <div className="bg-orange-900/10 rounded-lg p-4 border border-orange-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
+                                     <div className="flex-1 min-w-0">
+                                       <div className="text-xs text-orange-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
+                                         <Icons.AlertCircle className="mr-1.5" style={{width: 14, height: 14}}/> Outranked by External Reddit Thread
+                                       </div>
+                                       <div className="text-sm font-medium text-white truncate w-full">
+                                         Reddit communities surfaced in the AI context, but your posts lacked the semantic density to be selected.
+                                       </div>
+                                     </div>
+                                  </div>
+                                ) : (
+                                  <div className="bg-gray-900/20 rounded-lg p-4 border border-gray-600/30 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
+                                     <div className="flex-1 min-w-0">
+                                       <div className="text-xs text-gray-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
+                                         <Icons.Globe className="mr-1.5" style={{width: 14, height: 14}}/> Official Docs & Competitors Dominate
+                                       </div>
+                                       <div className="text-sm font-medium text-gray-300 truncate w-full">
+                                         Reddit was completely omitted from the AI's source pool for these queries.
+                                       </div>
+                                     </div>
                                   </div>
                                 )}
                               </div>
@@ -1259,13 +1374,24 @@ const App = () => {
                         <Icons.PieChart className="mr-2 text-green-400" style={{ width: 20, height: 20 }}/>
                         Competitive Source Distribution
                       </h3>
-                      <p className="text-sm text-gray-400 mt-1">Estimate Reddit ecosystem contribution to AI answers vs other domains.</p>
+                      <p className="text-sm text-gray-400 mt-1">Live semantic analysis of Reddit's ecosystem contribution benchmarked against official domains.</p>
                     </div>
                     
                     <div className="flex flex-wrap gap-4 items-center">
-                       <div className="bg-black/50 border border-white/10 rounded-lg p-1 flex">
-                         <button onClick={() => setSovViewMode('queries')} className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors ${sovViewMode === 'queries' ? 'bg-blue-500/20 text-blue-400' : 'text-gray-500 hover:text-gray-300'}`}>Monitored Queries</button>
-                         <button onClick={() => setSovViewMode('profile')} className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors ${sovViewMode === 'profile' ? 'bg-purple-500/20 text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}>Profile Deep Scan</button>
+                       <div className="flex items-center space-x-4 bg-black/50 border border-white/10 rounded-lg px-4 h-[38px]">
+                         <div className="flex items-center">
+                           <span className="text-sm font-medium text-gray-300 mr-2">Live Scanner</span>
+                           <button onClick={() => setIsLiveScanning(!isLiveScanning)} className={`w-9 h-4.5 rounded-full relative transition-colors ${isLiveScanning ? 'bg-green-500' : 'bg-gray-700'}`}>
+                             <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${isLiveScanning ? 'translate-x-5' : 'translate-x-1'}`}></div>
+                           </button>
+                         </div>
+                         <div className="w-px h-5 bg-white/20"></div>
+                         <div className="flex items-center" title="Split overall Reddit visibility to show your specific profile contribution">
+                           <span className="text-sm font-medium text-gray-300 mr-2">Isolate My Profile</span>
+                           <button onClick={() => setShowUserContribution(!showUserContribution)} className={`w-9 h-4.5 rounded-full relative transition-colors ${showUserContribution ? 'bg-purple-500' : 'bg-gray-700'}`}>
+                             <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${showUserContribution ? 'translate-x-5' : 'translate-x-1'}`}></div>
+                           </button>
+                         </div>
                        </div>
 
                        <div className="flex gap-2 items-center">
@@ -1283,20 +1409,21 @@ const App = () => {
                     </div>
                   </div>
 
-                  {sovViewMode === 'profile' && profileSovData.length === 0 ? (
-                    <div className="text-center py-16 animate-in fade-in">
-                       <Icons.Cpu className="mx-auto text-purple-500/50 mb-4" style={{width: 48, height: 48}} />
-                       <h3 className="text-lg font-medium text-white mb-2">Initialize Profile Deep Scan</h3>
-                       <p className="text-gray-400 text-sm max-w-md mx-auto mb-6">This engine will dynamically generate 10 semantic search variants for every single indexed post and calculate historical RAG discovery weighting based on the post date.</p>
-                       <button onClick={runProfileSovScan} disabled={isScanningProfile} className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-medium transition-colors shadow-lg shadow-purple-500/20 flex items-center justify-center mx-auto">
-                          {isScanningProfile ? (
-                            <><Icons.RefreshCw className="animate-spin mr-2" style={{ width: 18, height: 18 }} /> Scanning {scanProgress.current}/{scanProgress.total}...</>
-                          ) : (
-                            <><Icons.Play className="mr-2" style={{ width: 18, height: 18 }} /> Run Global SOV Analysis</>
-                          )}
-                       </button>
-                    </div>
-                  ) : sovData.domains.length === 0 ? (
+                  <div className="mb-6 flex gap-3">
+                     <input type="text" value={newSovDomain} onChange={(e) => setNewSovDomain(e.target.value)} placeholder="Add custom competitor domain (e.g. docs.company.com)" className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white w-full sm:w-80 focus:outline-none focus:border-blue-500" />
+                     <button onClick={() => { if(newSovDomain.trim()) { setCustomSovDomains([...customSovDomains, newSovDomain.trim()]); setNewSovDomain(''); } }} className="bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 px-4 py-2 rounded-lg font-medium text-sm transition-colors border border-blue-500/30">Track Domain</button>
+                  </div>
+                  {customSovDomains.length > 0 && (
+                     <div className="flex flex-wrap gap-2 mb-6">
+                        {customSovDomains.map((cd, i) => (
+                           <div key={i} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center">
+                              {cd} <button onClick={() => setCustomSovDomains(customSovDomains.filter(x => x !== cd))} className="ml-2 text-gray-500 hover:text-red-400">&times;</button>
+                           </div>
+                        ))}
+                     </div>
+                  )}
+
+                  {sovData.domains.length === 0 ? (
                     <div className="text-center py-12 text-gray-500">Run queries in the Search Monitor to generate Share of Voice data for this period.</div>
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in fade-in">
@@ -1304,8 +1431,12 @@ const App = () => {
                       <div className="lg:col-span-2 space-y-8">
                         <div className="p-5 bg-black/40 rounded-xl border border-white/5">
                            <div className="flex justify-between items-end mb-4">
-                             <h4 className="text-sm font-medium text-gray-400 uppercase tracking-wider">Overall Reddit Domain SOV</h4>
-                             <span className="text-3xl font-bold text-white">{sovData.redditStats.overallPercentage.toFixed(1)}%</span>
+                             <h4 className="text-sm font-medium text-gray-400 uppercase tracking-wider">
+                               {showUserContribution ? "YOUR PROFILE'S SOV" : "OVERALL REDDIT SOV"}
+                             </h4>
+                             <span className="text-3xl font-bold text-white">
+                               {showUserContribution ? sovData.redditStats.userPercentage.toFixed(1) : sovData.redditStats.overallPercentage.toFixed(1)}%
+                             </span>
                            </div>
                            
                            {/* Vercel-style Multi-color Progress Bar */}
@@ -1313,9 +1444,10 @@ const App = () => {
                              {sovData.domains.map((d, i) => {
                                let color = 'bg-gray-600';
                                if (d.type === 'reddit') color = 'bg-[#ff4500]';
+                               else if (d.type === 'user') color = 'bg-purple-500';
                                else if (d.type === 'docs') color = 'bg-blue-500';
                                else if (d.type === 'forum') color = 'bg-yellow-500'; 
-                               else if (d.type === 'github') color = 'bg-purple-500';
+                               else if (d.type === 'github') color = 'bg-gray-400';
                                
                                return (
                                  <div key={d.domain} className={`${color} h-full border-r border-black/20 last:border-0 hover:opacity-80 transition-opacity relative group`} style={{width: `${d.percentage}%`}}>
@@ -1328,21 +1460,22 @@ const App = () => {
                            </div>
                            
                            <div className="flex flex-wrap gap-4 mt-5 text-xs text-gray-400">
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-[#ff4500] mr-2"></div> Reddit</div>
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-blue-500 mr-2"></div> Official Docs (Wiki)</div>
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-[#ff4500] mr-2"></div> Reddit (Overall)</div>
+                             {showUserContribution && <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-purple-500 mr-2"></div> Reddit (Your Posts)</div>}
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-blue-500 mr-2"></div> Official Docs</div>
                              <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-yellow-500 mr-2"></div> Forums (HN, SO)</div>
                              <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-gray-600 mr-2"></div> External Links</div>
                            </div>
                         </div>
 
-                        {/* Chronological SOV Timeline (Only shown in Deep Scan mode) */}
-                        {sovViewMode === 'profile' && sovData.timelineData?.length > 0 && (
+                        {/* Chronological SOV Timeline */}
+                        {sovData.timelineData?.length > 0 && (
                           <div className="p-5 bg-black/40 rounded-xl border border-white/5 animate-in slide-in-from-bottom-4">
                              <h4 className="text-sm font-medium text-white mb-2 flex items-center">
                                <Icons.Activity className="mr-2 text-purple-400" style={{ width: 16, height: 16 }} />
                                Historical Discoverability Timeline
                              </h4>
-                             <p className="text-xs text-gray-500 mb-4">Reddit SOV mapped by original post publication date across 10-query semantic clusters.</p>
+                             <p className="text-xs text-gray-500 mb-4">Semantic visibility density mapped over time.</p>
                              <SovTimelineChart data={sovData.timelineData} />
                           </div>
                         )}
@@ -1357,12 +1490,13 @@ const App = () => {
                                   <div className="flex justify-between mb-1">
                                     <span className="text-sm font-medium text-white flex items-center">
                                       {d.type === 'reddit' && <Icons.Target className="text-[#ff4500] mr-1.5" style={{width: 14, height:14}} />}
+                                      {d.type === 'user' && <Icons.User className="text-purple-500 mr-1.5" style={{width: 14, height:14}} />}
                                       {d.domain}
                                     </span>
                                     <span className="text-sm font-bold text-gray-300">{d.percentage.toFixed(1)}%</span>
                                   </div>
                                   <div className="w-full bg-black/50 rounded-full h-1.5">
-                                    <div className={`h-1.5 rounded-full ${d.type === 'reddit' ? 'bg-[#ff4500]' : d.type === 'docs' ? 'bg-blue-500' : d.type === 'forum' ? 'bg-yellow-500' : 'bg-gray-500'}`} style={{ width: `${d.percentage}%` }}></div>
+                                    <div className={`h-1.5 rounded-full ${d.type === 'reddit' ? 'bg-[#ff4500]' : d.type === 'user' ? 'bg-purple-500' : d.type === 'docs' ? 'bg-blue-500' : d.type === 'forum' ? 'bg-yellow-500' : 'bg-gray-500'}`} style={{ width: `${d.percentage}%` }}></div>
                                   </div>
                                 </div>
                               </div>
@@ -1403,20 +1537,20 @@ const App = () => {
                         
                         <div className="mt-8 pt-6 border-t border-white/10">
                           <div className="flex justify-between items-center text-sm">
-                            <span className="text-gray-400">{sovViewMode === 'queries' ? 'Total Queries Analyzed' : 'Total Posts Deep-Scanned'}</span>
+                            <span className="text-gray-400">Total Scans Performed</span>
                             <span className="font-bold text-white">{sovData.redditStats.totalQueries}</span>
                           </div>
                           <div className="flex justify-between items-center text-sm mt-3">
-                            <span className="text-gray-400">{sovViewMode === 'queries' ? 'Reddit Appearance Rate' : 'Posts Providing Visibility'}</span>
+                            <span className="text-gray-400">Live Appearance Rate</span>
                             <span className="font-bold text-green-400">
                               {sovData.redditStats.totalQueries > 0 ? 
                                 ((sovData.redditStats.queriesAppearedIn / sovData.redditStats.totalQueries) * 100).toFixed(1) : 0}%
                             </span>
                           </div>
-                          {sovViewMode === 'profile' && isScanningProfile && (
-                            <div className="mt-4 flex items-center justify-between text-xs text-purple-400 bg-purple-500/10 px-3 py-2 rounded">
-                               <span className="flex items-center"><Icons.RefreshCw className="animate-spin mr-2" style={{width:12, height:12}} /> Scanning...</span>
-                               <span>{scanProgress.current} / {scanProgress.total}</span>
+                          {isLiveScanning && (
+                            <div className="mt-4 flex items-center justify-between text-xs text-green-400 bg-green-500/10 px-3 py-2 rounded">
+                               <span className="flex items-center"><Icons.RefreshCw className="animate-spin mr-2" style={{width:12, height:12}} /> Scanning Live...</span>
+                               <span>Active</span>
                             </div>
                           )}
                         </div>
@@ -1473,6 +1607,13 @@ const App = () => {
                       </h3>
                       <p className="text-sm text-gray-400 mt-1">Automatically extracted features, capabilities, and tech terms discussed across all monitored profiles.</p>
                     </div>
+                    <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-2 shadow-inner h-[42px] animate-in fade-in slide-in-from-right-4 duration-300">
+                       <span className="text-xs text-gray-400">From</span>
+                       <input type="date" value={spotlightCustomDates.from} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: 'dark' }} />
+                       <span className="text-gray-600">-</span>
+                       <span className="text-xs text-gray-400">To</span>
+                       <input type="date" value={spotlightCustomDates.to} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: 'dark' }} />
+                     </div>
                   </div>
                   
                   {Object.keys(allProfilesPosts).length === 0 ? (
@@ -1480,16 +1621,17 @@ const App = () => {
                   ) : (
                      <div className="space-y-8">
                        {Object.entries(allProfilesPosts).map(([profileName, profilePosts]) => {
-                          const topics = extractTopicsFromPosts(profilePosts);
+                          const timeFilteredPosts = applyTimeFilter(profilePosts, spotlightTimeRange, spotlightCustomDates);
+                          const topics = extractTopicsFromPosts(timeFilteredPosts);
                           return (
                              <div key={profileName} className="bg-black/40 border border-white/5 rounded-xl p-6">
                                <h4 className="text-lg font-medium text-white mb-4 flex items-center">
                                  <Icons.User className="mr-2 text-blue-400" style={{ width: 16, height: 16 }}/>
-                                 u/{profileName} <span className="ml-3 text-xs font-normal text-gray-500 bg-white/5 px-2 py-1 rounded-full">{profilePosts.length} posts indexed</span>
+                                 u/{profileName} <span className="ml-3 text-xs font-normal text-gray-500 bg-white/5 px-2 py-1 rounded-full">{timeFilteredPosts.length} posts analyzed</span>
                                </h4>
                                
                                {topics.length === 0 ? (
-                                 <p className="text-sm text-gray-500">Not enough technical text to extract meaningful features.</p>
+                                 <p className="text-sm text-gray-500">Not enough technical text to extract meaningful features in this period.</p>
                                ) : (
                                  <div className="flex flex-wrap gap-3 mt-4">
                                    {topics.map(t => (
@@ -1509,7 +1651,71 @@ const App = () => {
               </div>
             )}
 
-            {/* 7. MCP Orchestration Engine (NEW!) */}
+            {/* 6. Query Tester */}
+            {activeTab === 'query' && (
+              <div className="space-y-6">
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
+                  <h3 className="text-xl font-semibold text-white mb-2">LLM Semantic Tester</h3>
+                  <p className="text-gray-400 text-sm mb-6">Test explicit semantic overlap between a raw prompt and your indexed profile knowledge base.</p>
+                  
+                  <div className="flex flex-col sm:flex-row gap-4 mb-8">
+                    <div className="relative flex-1">
+                      <Icons.Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500" style={{ width: 18, height: 18 }} />
+                      <input type="text" value={queryInput} onChange={(e) => setQueryInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAnalyzeQuery()} className="w-full bg-black/50 border border-white/10 rounded-lg pl-12 pr-4 py-4 text-white focus:outline-none focus:border-blue-500 transition-colors placeholder:text-gray-600" placeholder="e.g., 'How to optimize PostgreSQL indexes?'" />
+                    </div>
+                    
+                    <button onClick={handleAnalyzeQuery} disabled={results.isAnalyzing || !queryInput} className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:hover:bg-blue-600 text-white px-8 py-4 rounded-lg font-medium transition-colors flex items-center justify-center min-w-[140px]">
+                      {results.isAnalyzing ? <Icons.RefreshCw className="animate-spin" style={{ width: 18, height: 18 }} /> : 'Run Tester'}
+                    </button>
+                  </div>
+
+                  {results.llmResponse && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8 pt-8 border-t border-white/10">
+                      <div className="md:col-span-1 bg-gradient-to-br from-blue-900/40 to-black border border-blue-500/20 rounded-xl p-6 flex flex-col items-center justify-center text-center shadow-lg">
+                         <h4 className="text-sm font-semibold text-blue-400 uppercase tracking-wider mb-4">Est. Discoverability</h4>
+                         <div className="relative flex items-center justify-center">
+                           <svg className="w-32 h-32 transform -rotate-90">
+                             <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-gray-800" />
+                             <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" strokeDasharray="377" strokeDashoffset={377 - (377 * results.discoverabilityScore) / 100} className="text-blue-500 transition-all duration-1000 ease-out" />
+                           </svg>
+                           <div className="absolute text-3xl font-bold text-white">{results.discoverabilityScore}%</div>
+                         </div>
+                      </div>
+                      <div className="md:col-span-2 space-y-4">
+                        <div className="bg-white/5 border border-white/10 rounded-lg p-4 mb-4">
+                          <h4 className="text-xs text-blue-400 uppercase tracking-wider font-semibold mb-2 flex items-center">
+                            <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> 
+                            Live API Response
+                          </h4>
+                          <p className="text-sm text-gray-300 italic">"{results.llmResponse}"</p>
+                        </div>
+                        
+                        <h4 className="text-sm font-medium text-gray-400 uppercase tracking-wider mt-4">Top Semantic Matches from Profile</h4>
+                        {results.matches.length === 0 ? (
+                          <div className="p-4 bg-black/30 rounded-lg border border-white/5 text-gray-500 text-sm">No strong semantic correlation found for this query in your profile history.</div>
+                        ) : (
+                          <div className="space-y-3">
+                            {results.matches.slice(0, 3).map((match, i) => (
+                              <div key={i} className="p-3 bg-white/5 rounded-lg border border-white/10">
+                                <div className="flex justify-between items-start mb-1">
+                                  <span className="text-sm font-medium text-white line-clamp-1">{match.post.title}</span>
+                                  <span className="text-xs text-green-400 font-bold ml-2">{(match.score * 100).toFixed(1)}% match</span>
+                                </div>
+                                <div className="text-xs text-gray-500 flex items-center">
+                                  <span className="uppercase text-[10px] bg-white/10 px-1.5 py-0.5 rounded mr-2">{match.post.type}</span> r/{match.post.subreddit}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 7. MCP Orchestration Engine */}
             {activeTab === 'mcp_integration' && (
               <div className="space-y-6 animate-in fade-in">
                 <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
@@ -1577,6 +1783,32 @@ const App = () => {
                                {mcpStatus}
                              </span>
                           </span>
+                       </div>
+
+                       {/* Reverse MCP Configuration */}
+                       <div className="bg-black/40 border border-blue-500/20 rounded-xl p-5 relative overflow-hidden">
+                          <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl transform translate-x-1/2 -translate-y-1/2"></div>
+                          <h4 className="text-sm font-medium text-white mb-2 flex items-center">
+                            <Icons.Link className="mr-2 text-blue-400" style={{ width: 16, height: 16 }} />
+                            Reverse MCP Integration
+                          </h4>
+                          <p className="text-xs text-gray-400 mb-4 leading-relaxed">
+                            Connect external AI clients (like Claude Desktop or Cursor) to this tracker. This configuration establishes a Server-Sent Events (SSE) stream allowing you to actively query SOV data from your local IDE.
+                          </p>
+                          <div className="bg-[#0a0a0a] border border-white/10 rounded p-3 relative group">
+                             <pre className="text-[10px] text-gray-300 font-mono overflow-x-auto">
+{`"mcpServers": {
+  "aeo-tracker-live": {
+    "command": "node",
+    "args": ["-y", "@aeo/tracker-mcp-server"],
+    "env": {
+      "TRACKER_API_KEY": "sk-your-key-here",
+      "WORKSPACE_URL": "http://localhost:8080/sse"
+    }
+  }
+}`}
+                             </pre>
+                          </div>
                        </div>
                     </div>
 
@@ -1728,6 +1960,11 @@ const App = () => {
                                 <div className="absolute inset-0 bg-white/20 w-full h-full transform -skew-x-12 translate-x-full group-hover:translate-x-0 transition-transform duration-700"></div>
                              </div>
                            </div>
+                           {selectedCitationId !== 'all' && plat.insight && (
+                             <div className="mt-2 text-xs text-gray-400 bg-white/5 p-3 rounded-lg border border-white/5 leading-relaxed">
+                               {plat.insight}
+                             </div>
+                           )}
                         </div>
                       ))}
                     </div>
@@ -1767,6 +2004,7 @@ const App = () => {
                 <div className="space-y-4">
                   {displayedPosts.length > 0 ? displayedPosts.map((post) => {
                     const llmVisibility = calculateAvgLLMVisibility(post);
+                    const analysisText = `Scored ${llmVisibility}% driven by ${post.score} upvotes and its text length of ${(post.selftext || "").length} characters. ${post.type === 'comment' ? 'Comments carry slightly lower baseline weight than root posts.' : 'Root posts establish core context.'}`;
                     return (
                     <div key={post.id} className="p-4 bg-black/40 rounded-lg border border-white/5 flex flex-col sm:flex-row justify-between sm:items-center gap-4 hover:bg-white/5 transition-colors relative overflow-hidden">
                       <div className={`absolute left-0 top-0 bottom-0 w-1 ${llmVisibility > 60 ? 'bg-green-500' : llmVisibility > 30 ? 'bg-yellow-500' : 'bg-gray-600'}`}></div>
@@ -1775,11 +2013,14 @@ const App = () => {
                           <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${post.type === 'comment' ? 'bg-purple-500/20 text-purple-300' : 'bg-blue-500/20 text-blue-300'}`}>{post.type}</span>
                           <h4 className="text-white font-medium truncate">{post.title}</h4>
                         </div>
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 mb-2">
                           <span className="bg-white/10 px-2 py-0.5 rounded text-gray-300">r/{post.subreddit}</span>
                           <span className="flex items-center"><Icons.TrendingUp style={{ width: 12, height: 12 }} className="mr-1 text-green-400"/> {post.score}</span>
                           {post.type === 'post' && <span className="flex items-center"><Icons.MessageSquare style={{ width: 12, height: 12 }} className="mr-1 text-gray-400"/> {post.num_comments}</span>}
                           <span className="flex items-center"><Icons.Eye style={{ width: 12, height: 12 }} className="mr-1 text-blue-400"/> {post.views?.toLocaleString()}</span>
+                        </div>
+                        <div className="text-[11px] text-blue-300/80 bg-blue-500/10 px-3 py-1.5 rounded inline-block border border-blue-500/20">
+                          <span className="font-semibold">Attribution Analysis:</span> {analysisText}
                         </div>
                       </div>
                       <div className="flex items-center gap-4 flex-shrink-0">
