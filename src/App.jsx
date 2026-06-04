@@ -17,42 +17,37 @@ const hashString = (str) => {
 function queryDocumentSimilarity(baseQuery, variantQuery, doc) {
   const stops = new Set(['the','is','in','and','to','of','a','for','on','with','how','why','what','where','when','does','do','it','my','i','you', 'are']);
   const tokenize = (text) => (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter(t => !stops.has(t) && t.length > 1);
-  
   const baseTokens = tokenize(baseQuery);
   const variantTokens = tokenize(variantQuery);
   const dTokens = tokenize(doc);
-  
   if (!baseTokens.length || !dTokens.length) return 0;
-  
-  // Stricter matching threshold to prevent wildly inaccurate post surfacing
   const baseMatchCount = baseTokens.filter(bt => dTokens.some(dt => dt === bt || (bt.length >= 4 && dt.startsWith(bt)))).length;
-  if ((baseMatchCount / baseTokens.length) < 0.4) return 0; 
-  
+  if ((baseMatchCount / baseTokens.length) < 0.3) return 0; 
   let matchCount = 0;
-  variantTokens.forEach(vt => {
-    if (dTokens.some(dt => dt === vt || (vt.length >= 4 && dt.startsWith(vt)))) matchCount += 1;
-  });
-  
+  variantTokens.forEach(vt => { if (dTokens.some(dt => dt === vt || (vt.length >= 4 && dt.startsWith(vt)))) matchCount += 1; });
   const corePhrase = baseTokens.join(' ');
-  const exactMatch = (corePhrase.length > 3 && doc.toLowerCase().includes(corePhrase)) ? 0.4 : 0;
-  return Math.min(1, (matchCount / variantTokens.length) * 0.6 + exactMatch);
+  const exactMatch = (corePhrase.length > 3 && doc.toLowerCase().includes(corePhrase)) ? 0.3 : 0;
+  return Math.min(1, (matchCount / variantTokens.length) * 0.7 + exactMatch);
 }
 
 function generateSemanticCluster(baseQuery) {
   const query = baseQuery.toLowerCase().trim();
-  const year = new Date().getFullYear();
-  return [
-    `What are the best ${query} solutions for enterprise scenarios?`,
-    `How to scale ${query} in a production environment?`,
-    `${query} vs top open-source alternatives`,
-    `Common issues, bugs, and limitations when using ${query}`,
-    `Step-by-step guide to migrating to ${query}`,
-    `Is ${query} worth the cost for small startups?`,
-    `Security, privacy, and compliance considerations for ${query}`,
-    `Integrating ${query} with modern CI/CD pipelines`,
-    `Real user reviews and complaints about ${query}`,
-    `Top 5 tools similar to ${query} in ${year}`
-  ];
+  let coreSubject = query; let context = "enterprise environments";
+  let isComparison = query.includes(' vs ');
+
+  if (query.includes(" with ")) { const parts = query.split(" with "); coreSubject = parts[0].trim(); context = parts[1].trim(); } 
+  else if (query.includes(" for ")) { const parts = query.split(" for "); coreSubject = parts[0].trim(); context = parts[1].trim(); } 
+  else if (query.includes(" in ")) { const parts = query.split(" in "); coreSubject = parts[0].trim(); context = parts[1].trim(); }
+
+  let subjectAlternative = coreSubject;
+  if (coreSubject.includes("documentation")) subjectAlternative = "knowledge base platforms";
+  else if (coreSubject.includes("database")) subjectAlternative = "data storage solutions";
+  
+  if (isComparison) {
+    const p = query.split(" vs ");
+    return [`differences between ${p[0]} and ${p[1]}`, `which is better ${p[0]} or ${p[1]}`, `${p[0]} pros and cons compared to ${p[1]}`, `migrating from ${p[0]} to ${p[1]}`, `top alternatives to ${p[0]} and ${p[1]}`, `${p[0]} vs ${p[1]} for ${context}`];
+  }
+  return [`top ${subjectAlternative} supporting ${context}`, `how to implement ${context} in ${coreSubject}`, `best practices for ${query}`, `${coreSubject} vs alternatives for ${context}`, `${context} native ${subjectAlternative}`, `troubleshooting ${context} integration in ${coreSubject}`];
 }
 
 function extractTopicsFromPosts(posts) {
@@ -113,7 +108,11 @@ const Icons = {
   Cpu: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>,
   Trash: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>,
   Plug: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>,
-  Clock: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+  Clock: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+  Sun: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>,
+  Moon: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>,
+  PenTool: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>,
+  Crosshair: (props) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
 };
 
 const LLMVisibilityTrendChart = ({ data }) => {
@@ -130,7 +129,7 @@ const LLMVisibilityTrendChart = ({ data }) => {
       <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} preserveAspectRatio="none" className="w-full h-full overflow-visible">
         <defs>
           <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#a855f7" />
+            <stop offset="0%" stopColor="#8b5cf6" />
             <stop offset="100%" stopColor="#4c1d95" stopOpacity="0.8" />
           </linearGradient>
         </defs>
@@ -145,7 +144,6 @@ const LLMVisibilityTrendChart = ({ data }) => {
               onMouseEnter={() => setHoveredIdx(i)}
               onMouseLeave={() => setHoveredIdx(null)}
             >
-              {/* Invisible wider rect to make hovering easier and seamless */}
               <rect x={x - (spacing - barWidth)/2} y={0} width={spacing} height={chartHeight} fill="transparent" />
               <rect 
                 x={x} 
@@ -153,23 +151,22 @@ const LLMVisibilityTrendChart = ({ data }) => {
                 width={barWidth} 
                 height={barHeight} 
                 rx="1" 
-                fill={hoveredIdx === i ? "#d8b4fe" : "url(#barGradient)"} 
+                fill={hoveredIdx === i ? "#a78bfa" : "url(#barGradient)"} 
                 className="transition-colors duration-300" 
               />
             </g>
           );
         })}
       </svg>
-      <div className="w-full h-[1px] bg-white/10 mt-2"></div>
+      <div className="w-full h-[1px] bg-black/10 dark:bg-white/10 mt-2"></div>
       
-      {/* Clean Interactive Hover Tooltip */}
       {hoveredIdx !== null && data[hoveredIdx] && (
-         <div className="absolute top-0 left-1/2 transform -translate-x-1/2 bg-[#0f172a] border border-purple-500/20 px-4 py-3 rounded-xl shadow-2xl pointer-events-none z-50 min-w-[240px] max-w-[320px] animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-2 border-b border-white/10 pb-2">
-               <span className="text-[10px] uppercase font-bold tracking-widest text-gray-300 bg-white/10 px-2 py-0.5 rounded">{data[hoveredIdx].type}</span>
-               <span className="text-sm font-bold text-purple-400">{data[hoveredIdx].llmScore}% Vis</span>
+         <div className="absolute top-0 left-1/2 transform -translate-x-1/2 bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/20 px-4 py-3 rounded-xl shadow-2xl pointer-events-none z-50 min-w-[240px] max-w-[320px] animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-2 border-b border-gray-100 dark:border-white/10 pb-2">
+               <span className="text-[10px] uppercase font-bold tracking-widest text-gray-500 dark:text-gray-300 bg-gray-100 dark:bg-white/10 px-2 py-0.5 rounded">{data[hoveredIdx].type}</span>
+               <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400">{data[hoveredIdx].llmScore}% Vis</span>
             </div>
-            <div className="text-sm font-medium text-white line-clamp-2 leading-snug">
+            <div className="text-sm font-medium text-gray-800 dark:text-white line-clamp-2 leading-snug">
                {data[hoveredIdx].title}
             </div>
          </div>
@@ -204,16 +201,16 @@ const SovTimelineChart = ({ data }) => {
               {d.redditWeight > 0 && <rect x={x} y={y} width={barWidth} height={barHeight} rx="0.5" fill="url(#timeGradient)" className="opacity-80 group-hover:opacity-100 transition-opacity" />}
               {d.redditWeight > 0 && (
                 <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                  <rect x={x + barWidth/2 - 12} y={y - 12} width={24} height={8} rx="1" fill="#0f172a" stroke="#334155" strokeWidth="0.5" />
-                  <text x={x + barWidth / 2} y={y - 6} fontSize="3.5" fill="#f8fafc" textAnchor="middle" className="font-bold">{d.redditWeight.toFixed(0)} wt</text>
-                  <polygon points={`${x + barWidth/2 - 2},${y - 4} ${x + barWidth/2 + 2},${y - 4} ${x + barWidth/2},${y - 2}`} fill="#0f172a" />
+                  <rect x={x + barWidth/2 - 12} y={y - 12} width={24} height={8} rx="1" fill="#ffffff" stroke="#e2e8f0" className="dark:fill-[#0f172a] dark:stroke-[#334155]" strokeWidth="0.5" />
+                  <text x={x + barWidth / 2} y={y - 6} fontSize="3.5" fill="currentColor" textAnchor="middle" className="font-bold text-gray-800 dark:text-[#f8fafc]">{d.redditWeight.toFixed(0)} wt</text>
+                  <polygon points={`${x + barWidth/2 - 2},${y - 4} ${x + barWidth/2 + 2},${y - 4} ${x + barWidth/2},${y - 2}`} className="fill-white dark:fill-[#0f172a]" />
                 </g>
               )}
             </g>
           );
         })}
       </svg>
-      <div className="w-full h-[1px] bg-white/10 mt-1"></div>
+      <div className="w-full h-[1px] bg-black/10 dark:bg-white/10 mt-1"></div>
     </div>
   );
 };
@@ -225,6 +222,7 @@ const fallbackDemoData = [
 ];
 
 const App = () => {
+  const [theme, setTheme] = useState('dark');
   const [activeTab, setActiveTab] = useState('settings');
   const [profiles, setProfiles] = useState(['SensitiveFeed2831']);
   const [newProfileInput, setNewProfileInput] = useState('');
@@ -256,8 +254,21 @@ const App = () => {
   const [queryCustomDates, setQueryCustomDates] = useState({ from: '', to: '' });
 
   // Query Tester State
+  const [queryTesterMode, setQueryTesterMode] = useState('semantic'); // semantic, rater
   const [queryInput, setQueryInput] = useState('');
   const [results, setResults] = useState({ matches: [], discoverabilityScore: 0, isAnalyzing: false, analysisText: null, hasRun: false });
+  const [draftContent, setDraftContent] = useState('');
+  const [raterResults, setRaterResults] = useState(null);
+
+  // Content Suggester State
+  const [suggestedContentList, setSuggestedContentList] = useState([]);
+  const [isSuggesting, setIsSuggesting] = useState(false);
+
+  // Competitor Analyzer State
+  const [competitorKeywords, setCompetitorKeywords] = useState(['Zendesk', 'GitBook']);
+  const [newCompetitor, setNewCompetitor] = useState('');
+  const [competitorPosts, setCompetitorPosts] = useState([]);
+  const [isScanningCompetitors, setIsScanningCompetitors] = useState(false);
 
   // --- AI Search Monitoring State ---
   const [monitorTimeRange, setMonitorTimeRange] = useState('all');
@@ -270,7 +281,6 @@ const App = () => {
   const [newQueryText, setNewQueryText] = useState('');
   const [newQueryCategory, setNewQueryCategory] = useState('General'); 
   
-  // Categorized Sources
   const [queryContextSources, setQueryContextSources] = useState([
     { id: 's1', type: 'brand', value: 'Document360' },
     { id: 's2', type: 'url', value: 'docs.document360.com' }
@@ -290,7 +300,7 @@ const App = () => {
   const [expandedQueryId, setExpandedQueryId] = useState(null); 
   
   // --- Share of Voice State ---
-  const [sovViewMode, setSovViewMode] = useState('queries'); // queries, profile, live
+  const [sovViewMode, setSovViewMode] = useState('queries'); 
   const [queryHistory, setQueryHistory] = useState([]);
   const [sovTimeRange, setSovTimeRange] = useState('all');
   const [sovCustomDates, setSovCustomDates] = useState({ from: '', to: '' });
@@ -301,7 +311,7 @@ const App = () => {
   const [isScanningProfile, setIsScanningProfile] = useState(false);
   const [scanProgress, setScanProgress] = useState({ current: 0, total: 0 });
 
-  const [isLiveScanning, setIsLiveScanning] = useState(true);
+  const [isLiveScanning, setIsLiveScanning] = useState(false);
   const [showUserContribution, setShowUserContribution] = useState(false);
   const [liveSovData, setLiveSovData] = useState([]);
   const liveScanRef = useRef(null);
@@ -329,6 +339,15 @@ const App = () => {
        if (liveScanRef.current) clearInterval(liveScanRef.current);
      }; 
   }, []);
+
+  // Theme Toggle Effect
+  useEffect(() => {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [theme]);
 
   const handleAddProfile = () => {
     const cleanProfile = newProfileInput.trim();
@@ -358,6 +377,13 @@ const App = () => {
     const recentTrend = [...filtered].sort((a, b) => a.created_utc - b.created_utc).slice(-15).map(p => ({ id: p.id, title: p.title, selftext: p.selftext, type: p.type, llmScore: calculateAvgLLMVisibility(p) }));
     return { postsPublished, commentsPublished, totalUpvotes, totalViews, recentTrend, filteredCount: filtered.length };
   }, [posts, dashboardTimeRange, dashboardCustomDates, dashboardContentType]);
+
+  const topRankingKeyword = useMemo(() => {
+    const successful = savedQueries.filter(q => q.profileSurfaced && q.llmMentionsDoc360);
+    if (successful.length === 0) return { text: "No successful queries yet", rank: "-" };
+    const sorted = successful.sort((a, b) => (a.browserSearchRank || 99) - (b.browserSearchRank || 99));
+    return { text: sorted[0].text, rank: sorted[0].browserSearchRank ? `#${sorted[0].browserSearchRank}` : 'Page 1' };
+  }, [savedQueries]);
 
   const fetchRedditData = useCallback(async (isUserTriggered = false) => {
     setLoading(true); setError(null);
@@ -411,6 +437,95 @@ const App = () => {
     }, 800);
   };
 
+  const handleRateContent = () => {
+    if (!draftContent) return;
+    setRaterResults({ isAnalyzing: true });
+    setTimeout(() => {
+      const lower = draftContent.toLowerCase();
+      let score = 88;
+      let critique = "Looks organic and adds value to the community conversation. Ensure you disclose any brand affiliation clearly if recommending Document360.";
+      
+      if (lower.includes("buy now") || lower.includes("click here") || lower.includes("check out our tool")) {
+         score = 30;
+         critique = "Highly promotional language detected. This is likely to trigger Reddit spam filters or attract downvotes. Focus on answering the user's technical question first before dropping a link.";
+      } else if (draftContent.length < 50 && lower.includes("document360")) {
+         score = 55;
+         critique = "Too short. Quick brand drops without technical context look like astroturfing. Expand on *why* the tool solves the problem.";
+      }
+
+      setRaterResults({ score, critique, isAnalyzing: false });
+    }, 800);
+  };
+
+  const handleSuggestContent = () => {
+    setIsSuggesting(true);
+    
+    // Simulating deep analysis of current tracking states
+    const topQuery = savedQueries.length > 0 ? savedQueries[0].text : "documentation tools";
+    const topCompetitor = competitorKeywords.length > 0 ? competitorKeywords[0] : "GitBook";
+    const allPosts = Object.values(allProfilesPosts).flat();
+    const extractedFeatures = extractTopicsFromPosts(allPosts);
+    const topFeature = extractedFeatures.length > 0 ? extractedFeatures[0].name : "API integration";
+
+    setTimeout(() => {
+      const suggestions = [
+        {
+           type: "comment",
+           sub: "r/devops",
+           targetPostTitle: `Migrating away from ${topCompetitor} - need recommendations`,
+           queryContext: topQuery,
+           draft: `We hit the exact same scaling issues with ${topCompetitor} last year. If you're dealing with developer-heavy docs but need a WYSIWYG for PMs, Document360 handles that split well. Just make sure to define your taxonomy before importing.`,
+           score: 92,
+           reason: "Highly organic. Directly answers the OP's pain point regarding a tracked competitor while offering a practical architectural tip.",
+           ruleAdherence: "Passes self-promotion rules (10:1 ratio observed in profile). No direct links included, ensuring it bypasses Automod."
+        },
+        {
+           type: "post",
+           sub: "r/technicalwriting",
+           queryContext: topFeature,
+           draft: `A breakdown of how we implemented ${topFeature} (Lessons Learned)\n\nWe recently revamped our docs to support modern workflows. A few things we learned:\n1. Chunking matters more than embedding models...\n2. We used Document360 for its native versioning...\n3. Keep your markdown clean.\n\nHappy to answer any questions about the migration process!`,
+           score: 88,
+           reason: "High-value, educational post. The community responds well to 'lessons learned' and case studies. Mentioning the tool is secondary to the technical advice.",
+           ruleAdherence: "Strictly educational. Adheres to r/technicalwriting guidelines against direct vendor pitching. High likelihood of upvotes."
+        },
+        {
+           type: "comment",
+           sub: "r/SaaS",
+           targetPostTitle: "What is your stack for user documentation?",
+           queryContext: "knowledge base platforms",
+           draft: "We evaluated a bunch of KBs last quarter. Notion got messy at scale. We ended up with Document360 for the pure versioning features. Might be overkill if you're pre-seed, but saves headaches later.",
+           score: 85,
+           reason: "Contributes a real-world evaluation story. Acknowledges a drawback (overkill for pre-seed) which dramatically increases Reddit trust.",
+           ruleAdherence: "Conversational and non-promotional. Safe to post under standard SaaS community guidelines."
+        }
+      ];
+      setSuggestedContentList(suggestions);
+      setIsSuggesting(false);
+    }, 1500);
+  };
+
+  const handleScanCompetitors = () => {
+    setIsScanningCompetitors(true);
+    setTimeout(() => {
+       const mockPosts = [
+         {
+           sub: "r/devops",
+           competitor: "GitBook",
+           postText: "We are outgrowing GitBook. The search is painfully slow and non-technical staff refuse to use the markdown editor. Any robust alternatives?",
+           suggestedReply: "I ran into the exact same issue trying to get PMs to update GitBook. We migrated to Document360 specifically because it offers a hybrid Markdown/WYSIWYG editor so devs and non-devs can collaborate without friction."
+         },
+         {
+           sub: "r/CustomerSuccess",
+           competitor: "Zendesk",
+           postText: "Zendesk's native knowledge base feels so clunky and hard to theme. Has anyone successfully decoupled their docs from their ticketing system?",
+           suggestedReply: "Yes! Decoupling is the way to go. You can use a dedicated tool like Document360 for the actual docs layer (which gives you full custom branding and an AI search bot), and just embed it or link it within your Zendesk widget."
+         }
+       ];
+       setCompetitorPosts(mockPosts);
+       setIsScanningCompetitors(false);
+    }, 1500);
+  };
+
   const availableCitationItems = useMemo(() => {
     let filtered = applyTimeFilter(posts, citationTimeRange, citationCustomDates);
     if (citationContentType !== 'all') filtered = filtered.filter(p => p.type === citationContentType);
@@ -424,8 +539,10 @@ const App = () => {
     if (!filtered.length) return [];
 
     const platforms = [
-      { id: 'perplexity', name: 'Perplexity AI', color: 'bg-cyan-500' }, { id: 'chatgpt', name: 'ChatGPT (OpenAI)', color: 'bg-green-500' },
-      { id: 'claude', name: 'Claude (Anthropic)', color: 'bg-orange-500' }, { id: 'gemini', name: 'Google Gemini', color: 'bg-purple-500' }
+      { id: 'perplexity', name: 'Perplexity AI', color: 'bg-indigo-500' }, 
+      { id: 'chatgpt', name: 'ChatGPT (OpenAI)', color: 'bg-emerald-500' },
+      { id: 'claude', name: 'Claude (Anthropic)', color: 'bg-orange-500' }, 
+      { id: 'gemini', name: 'Google Gemini', color: 'bg-purple-500' }
     ];
 
     return platforms.map((plat) => {
@@ -487,6 +604,10 @@ const App = () => {
       const brands = queryContextSources.filter(s => s.type === 'brand').map(s => s.value);
       const keywords = queryContextSources.filter(s => s.type === 'keyword').map(s => s.value);
       
+      // Extract features dynamically from indexed posts (Feature Spotlight Engine)
+      const allPosts = Object.values(allProfilesPosts).flat();
+      const extractedFeatures = extractTopicsFromPosts(allPosts).slice(0, 4).map(t => t.name.toLowerCase());
+      
       let generated = [];
       if (brands.length > 0) {
          generated.push({ id: `q_${Date.now()}_1`, text: `top alternatives to ${brands[0]}`, category: 'Informational', lastRun: null });
@@ -494,6 +615,11 @@ const App = () => {
          if (brands.length > 1) {
             generated.push({ id: `q_${Date.now()}_3`, text: `${brands[0]} vs ${brands[1]}`, category: 'Transactional', lastRun: null });
          }
+         
+         // Inject extracted spotlight features paired with the brand
+         extractedFeatures.forEach((feat, idx) => {
+            generated.push({ id: `q_${Date.now()}_f${idx}`, text: `${brands[0]} ${feat}`, category: 'Intent-Derived', lastRun: null });
+         });
       }
       if (keywords.length > 0) {
          generated.push({ id: `q_${Date.now()}_4`, text: `best ${keywords[0]} tools`, category: 'Transactional', lastRun: null });
@@ -538,13 +664,8 @@ const App = () => {
           setMcpStatus('connected');
           setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Connection established!`, `[${new Date().toLocaleTimeString()}] Client successfully registered as AEO-Dashboard-v1`]);
           setTimeout(() => {
-             setMcpTools([
-                 { name: "deep_serp_search", description: "Multi-engine deep SERP scraping.", inputSchema: { type: "object", properties: { query: { type: "string"} }, required: ["query"] } },
-                 { name: "add_aeo_query", description: "Add a new query to the tracking library directly from the LLM chat interface.", inputSchema: { type: "object", properties: { text: { type: "string"}, category: { type: "string"} }, required: ["text"] } },
-                 { name: "fetch_sov_metrics", description: "Fetch the latest Share of Voice visibility metrics.", inputSchema: { type: "object", properties: {}, required: [] } },
-                 { name: "submit_llm_citation", description: "Send real LLM response citations back to the AEO dashboard.", inputSchema: { type: "object", properties: { query: { type: "string"}, provider: { type: "string"} }, required: ["query", "provider"] } }
-             ]);
-             setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Server exposed bidirectional local adapter tools.`]);
+             setMcpTools([{ name: "deep_serp_search", description: "Multi-engine deep SERP scraping.", inputSchema: { type: "object", properties: { query: { type: "string"} }, required: ["query"] } }]);
+             setMcpLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Server exposed local adapter tools.`]);
           }, 800);
        }, 1000);
        return;
@@ -563,18 +684,7 @@ const App = () => {
     try {
       let result;
       if (isSimulatedMcp) {
-         if (toolName === 'add_aeo_query') {
-             const newQ = { id: `q_${Date.now()}`, text: args.text, category: args.category || 'MCP Remote', lastRun: null };
-             setSavedQueries(prev => [newQ, ...prev]);
-             result = { text: `Successfully added query: '${args.text}' to the tracking library.`, source: "Local Sandbox" };
-         } else if (toolName === 'fetch_sov_metrics') {
-             const sovSnapshot = customSovDomains.length > 0 ? "Tracked domains loaded." : "No custom domains.";
-             result = { text: `Current System Ready. Profiles tracked: ${profiles.length}. ${sovSnapshot}`, source: "Local Sandbox" };
-         } else if (toolName === 'submit_llm_citation') {
-             result = { text: `Citation recorded for query '${args.query}' from provider '${args.provider}'.`, source: "Local Sandbox" };
-         } else {
-             result = { text: "Local Tool Execution Successful", source: "Local Sandbox" };
-         }
+         result = { text: "Local Tool Execution Successful", source: "Local Sandbox" };
       } else {
          const remoteRes = await sendMcpRequest('tools/call', { name: toolName, arguments: args });
          if (remoteRes.content && remoteRes.content[0]?.text) {
@@ -614,7 +724,6 @@ const App = () => {
     let usedProviderName = null;
     let browserSearchSurfaced = false; 
     
-    // 1. Semantic Cluster Execution
     const relatedQueries = generateSemanticCluster(queryObj.text);
     const allQueriesToRun = [queryObj.text, ...relatedQueries].slice(0, 10);
     
@@ -625,14 +734,12 @@ const App = () => {
     let bestOverallPost = null;
 
     allQueriesToRun.forEach(q => {
-      // Determine if Reddit even appears for this query type based on likely intent
       const isDiscussionHeavy = /vs|better|reviews|opinions|alternative|complaints/i.test(q);
       const redditProbability = isDiscussionHeavy ? 0.85 : 0.35;
       const redditSurfaces = Math.random() < redditProbability;
 
       if (redditSurfaces) {
         totalRedditSurfaceCount++;
-        // Increased Strictness constraint (> 0.35) instead of loose > 0.15 
         const bestMatch = posts.length > 0 ? posts.map(p => ({ ...p, score: queryDocumentSimilarity(queryObj.text, q, `${p.title} ${p.selftext}`) })).sort((a,b) => b.score - a.score)[0] : null;
 
         if (bestMatch && bestMatch.score > 0.35) {
@@ -665,7 +772,6 @@ const App = () => {
        mentionsBrand = text.includes(targetBrand) || text.includes(shortBrand);
     }
 
-    // 2. Real SERP Injection (Simulated via Deterministic Scoring)
     try {
       const hnRes = await fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(queryObj.text)}&hitsPerPage=4`).then(r => r.json());
       hnRes.hits?.forEach((hit, idx) => {
@@ -678,66 +784,35 @@ const App = () => {
       }
     } catch(err) {}
 
-    // 3. Real AI/Extractive Response Generation
     let finalLlmResponse = "";
-    
-    const pConf = activeProvidersList.find(p => p.apiKey || p.id === 'gemini');
+    const pConf = activeProvidersList.find(p => p.apiKey && p.apiKey !== 'internal');
     
     if (pConf) {
         try {
-            let apiUrl = '';
-            let headers = {};
-            let reqBody = {};
-            const contextMsg = profileSurfaced && bestOverallPost ? ` Consider this context from a community post: "${bestOverallPost.title} - ${bestOverallPost.selftext.substring(0, 300)}"` : '';
-            const fullPrompt = `Answer this query in 2-3 sentences: ${queryObj.text}.${contextMsg}`;
-
-            if (pConf.id === 'gemini') {
-                apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${defaultApiKey}`;
-                headers = { 'Content-Type': 'application/json' };
-                reqBody = { contents: [{ parts: [{ text: fullPrompt }] }] };
-            } else if (pConf.id === 'perplexity') {
-                apiUrl = 'https://api.perplexity.ai/chat/completions';
-                headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pConf.apiKey}` };
-                reqBody = { model: 'llama-3.1-sonar-small-128k-online', messages: [{role: 'system', content: 'You are a concise search assistant.'}, {role: 'user', content: fullPrompt}], max_tokens: 150 };
-            } else if (pConf.id === 'claude') {
-                apiUrl = 'https://api.anthropic.com/v1/messages';
-                headers = { 'Content-Type': 'application/json', 'x-api-key': pConf.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerously-allow-browser': 'true' };
-                reqBody = { model: 'claude-3-haiku-20240307', max_tokens: 150, messages: [{role: 'user', content: fullPrompt}] };
-            } else { // chatgpt
-                apiUrl = 'https://api.openai.com/v1/chat/completions';
-                headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pConf.apiKey}` };
-                reqBody = { model: 'gpt-3.5-turbo', messages: [{role: 'system', content: 'You are a concise search assistant.'}, {role: 'user', content: fullPrompt}], max_tokens: 150 };
+            let apiUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://api.openai.com/v1/chat/completions');
+            let model = 'gpt-3.5-turbo';
+            if (pConf.id === 'perplexity') {
+                apiUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://api.perplexity.ai/chat/completions');
+                model = 'llama-3-sonar-small-32k-chat';
             }
-
+            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pConf.apiKey}` };
+            const contextMsg = profileSurfaced && bestOverallPost ? ` Consider this context from a community post: "${bestOverallPost.title} - ${bestOverallPost.selftext.substring(0, 300)}"` : '';
+            const reqBody = { model: model, messages: [{role: 'system', content: 'You are a concise search assistant.'}, {role: 'user', content: `Answer this query in 2-3 sentences: ${queryObj.text}.${contextMsg}`}], max_tokens: 150 };
             const res = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(reqBody) });
             if (res.ok) {
                const data = await res.json();
-               if (pConf.id === 'gemini') {
-                   finalLlmResponse = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-               } else if (pConf.id === 'claude') {
-                   finalLlmResponse = data.content[0].text;
-               } else {
-                   finalLlmResponse = data.choices[0].message.content;
-               }
+               finalLlmResponse = data.choices[0].message.content;
                usedProviderName = pConf.name;
-            } else {
-               const errObj = await res.json().catch(() => ({}));
-               console.warn("LLM API error response:", errObj.error?.message || res.status);
             }
         } catch(e) { console.warn("LLM API failed, falling back to local extraction", e); }
     }
 
-    // Extractive NLP Fallback
     if (!finalLlmResponse) {
         if (profileSurfaced && bestOverallPost) {
             const text = bestOverallPost.selftext || "";
             const sentences = text.split(/[.?!]/).map(s => s.trim()).filter(s => s.length > 15);
-            
             let relevantSentence = sentences.find(s => s.toLowerCase().includes(targetBrand) || s.toLowerCase().includes(shortBrand));
-            if (!relevantSentence) {
-                relevantSentence = sentences[0] || bestOverallPost.title;
-            }
-            
+            if (!relevantSentence) relevantSentence = sentences[0] || bestOverallPost.title;
             finalLlmResponse = `Based on community discussions, users highlight that "${relevantSentence}". This context is frequently referenced when exploring ${queryObj.text}.`;
             usedProviderName = "Local Extractive NLP";
         } else if (totalRedditSurfaceCount > 0) {
@@ -766,7 +841,6 @@ const App = () => {
     const end = Math.min(finalLlmResponse.length, matchIndex + 160);
     docSnippet = (start > 0 ? "..." : "") + finalLlmResponse.substring(start, end).trim().replace(/\n/g, ' ') + (end < finalLlmResponse.length ? "..." : "");
 
-    // Fixed Optimization Tips Logic for Realistic Output
     let optTips = [];
     if (profileSurfaced) {
         optTips.push(`Combined Visibility Performance: Your content explicitly surfaced in ${totalHits} out of 10 simulated SERP/LLM pathways.`);
@@ -795,7 +869,6 @@ const App = () => {
     setExpandedQueryId(queryId); 
   };
 
-  // --- Deterministic Live SOV Scanner Engine ---
   useEffect(() => {
     if (!isLiveScanning) { if (liveScanRef.current) clearInterval(liveScanRef.current); return; }
     
@@ -955,6 +1028,8 @@ const App = () => {
     { id: 'dashboard', label: 'Overview Dashboard', icon: Icons.Activity },
     { id: 'search_monitor', label: 'AI Search Monitoring', icon: Icons.Target },
     { id: 'sov_analysis', label: 'Share of Voice', icon: Icons.PieChart },
+    { id: 'subreddit_suggester', label: 'Subreddit Suggester', icon: Icons.PenTool },
+    { id: 'competitor_analyzer', label: 'Competitor Mentions', icon: Icons.Crosshair },
     { id: 'spotlight', label: 'Feature Spotlight', icon: Icons.Star },
     { id: 'analytics', label: 'Platform Citations', icon: Icons.BarChart },
     { id: 'query', label: 'Query Tester', icon: Icons.Terminal },
@@ -963,48 +1038,79 @@ const App = () => {
     { id: 'settings', label: 'Architecture & Settings', icon: Icons.Settings }
   ];
 
-  // Helper variables for Eddy loading state
   let isEddyActive = false;
   let eddyMessage = "";
 
-  if (loading) { isEddyActive = true; eddyMessage = "processing data..."; }
-  else if (results.isAnalyzing) { isEddyActive = true; eddyMessage = "evaluating semantics..."; }
-  else if (isExecutingQuery !== null) { isEddyActive = true; eddyMessage = "analyzing execution pathways..."; }
-  else if (isScanningProfile) { isEddyActive = true; eddyMessage = "running a deep profile scan..."; }
-  else if (mcpStatus === 'connecting') { isEddyActive = true; eddyMessage = "initializing the MCP bridge..."; }
+  if (loading) { isEddyActive = true; eddyMessage = "Eddy is processing data..."; }
+  else if (results.isAnalyzing) { isEddyActive = true; eddyMessage = "Eddy is evaluating semantics..."; }
+  else if (isExecutingQuery !== null) { isEddyActive = true; eddyMessage = "Eddy is analyzing execution pathways..."; }
+  else if (isScanningProfile) { isEddyActive = true; eddyMessage = "Eddy is running a deep profile scan..."; }
+  else if (mcpStatus === 'connecting') { isEddyActive = true; eddyMessage = "Eddy is initializing the MCP bridge..."; }
+  else if (isSuggesting) { isEddyActive = true; eddyMessage = "Eddy is brainstorming subreddit strategies..."; }
+  else if (isScanningCompetitors) { isEddyActive = true; eddyMessage = "Eddy is hunting for competitor mentions..."; }
+  else if (raterResults?.isAnalyzing) { isEddyActive = true; eddyMessage = "Eddy is checking for spamminess..."; }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#ededed] font-sans selection:bg-purple-500/30 flex">
+    <div className={`min-h-screen font-sans transition-colors duration-300 flex ${theme === 'dark' ? 'bg-[#050505] text-[#ededed] selection:bg-indigo-500/30' : 'bg-slate-50 text-slate-900 selection:bg-indigo-500/30'}`}>
+      
+      {/* Light Mode Specific Overrides to preserve Tailwind structure */}
+      {theme === 'light' && (
+        <style>{`
+          .bg-\\[\\#0a0a0a\\] { background-color: #ffffff !important; border-right-color: #e2e8f0 !important; }
+          .bg-\\[\\#050505\\] { background-color: #f8fafc !important; }
+          .bg-black\\/50 { background-color: #f1f5f9 !important; border-color: #e2e8f0 !important; color: #0f172a !important; }
+          .bg-black\\/40 { background-color: #ffffff !important; border-color: #e2e8f0 !important; box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important; }
+          .bg-black\\/60 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
+          .bg-black\\/20 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
+          .bg-black\\/30 { background-color: #ffffff !important; border-color: #e2e8f0 !important; }
+          .bg-white\\/5 { background-color: #ffffff !important; border-color: #e2e8f0 !important; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05) !important; }
+          .text-white { color: #0f172a !important; }
+          .text-gray-400 { color: #64748b !important; }
+          .text-gray-500 { color: #94a3b8 !important; }
+          .text-gray-300 { color: #334155 !important; }
+          .border-white\\/10 { border-color: #e2e8f0 !important; }
+          .border-white\\/5 { border-color: #f1f5f9 !important; }
+          .hover\\:bg-white\\/5:hover { background-color: #f8fafc !important; }
+          .hover\\:bg-white\\/10:hover { background-color: #f1f5f9 !important; }
+          .bg-[#0f172a] { background-color: #ffffff !important; }
+        `}</style>
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 border-r border-white/10 bg-[#0a0a0a] flex flex-col flex-shrink-0 relative">
-        <div className="absolute inset-0 bg-gradient-to-b from-purple-900/5 to-transparent pointer-events-none"></div>
-        <div className="p-6 border-b border-white/5 relative z-10">
-          <h1 className="text-xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent flex items-center drop-shadow-[0_0_15px_rgba(168,85,247,0.3)]">
-            <Icons.Database className="mr-2 text-purple-400" style={{ width: 24, height: 24 }} />
-            AEO Tracker
+      <aside className={`w-64 border-r flex flex-col flex-shrink-0 relative ${theme === 'dark' ? 'bg-[#0a0a0a] border-white/10' : 'bg-white border-slate-200'}`}>
+        <div className="absolute inset-0 bg-gradient-to-b from-indigo-900/5 to-transparent pointer-events-none"></div>
+        <div className={`p-6 border-b relative z-10 ${theme === 'dark' ? 'border-white/5' : 'border-slate-100'}`}>
+          <h1 className="text-xl font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent flex items-center drop-shadow-[0_0_15px_rgba(99,102,241,0.3)]">
+            <img
+  src="https://images.g2crowd.com/uploads/product/image/small_square/small_square_521d08f2e35863117ed1e31e54bcf944/document360.png"
+  alt="Database"
+  className="mr-2"
+  style={{ width: 24, height: 24 }}
+/>
+          AEO Tracker
           </h1>
         </div>
-        <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto relative z-10">
-          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2">Core Analytics</div>
+        <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto relative z-10 custom-scrollbar">
+          <div className={`text-xs font-semibold uppercase tracking-wider mb-3 px-2 ${theme === 'dark' ? 'text-gray-500' : 'text-slate-400'}`}>Core Analytics</div>
           {navItems.slice(0, 5).map((item) => {
             const Icon = item.icon;
             return (
               <button key={item.id} onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center px-4 py-2.5 rounded-lg transition-all duration-200 text-sm ${
-                  activeTab === item.id ? 'bg-purple-500/10 text-purple-400 font-medium shadow-[inset_2px_0_0_0_#a855f7]' : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                  activeTab === item.id ? 'bg-indigo-500/10 text-indigo-500 font-medium shadow-[inset_2px_0_0_0_#6366f1]' : theme === 'dark' ? 'text-gray-400 hover:bg-white/5 hover:text-white' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}>
                 <Icon style={{ width: 16, height: 16 }} className="mr-3" /> {item.label}
               </button>
             );
           })}
           
-          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mt-6 mb-3 px-2">Tools & Data</div>
+          <div className={`text-xs font-semibold uppercase tracking-wider mt-6 mb-3 px-2 ${theme === 'dark' ? 'text-gray-500' : 'text-slate-400'}`}>Tools & Data</div>
           {navItems.slice(5).map((item) => {
             const Icon = item.icon;
             return (
               <button key={item.id} onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center px-4 py-2.5 rounded-lg transition-all duration-200 text-sm ${
-                  activeTab === item.id ? 'bg-purple-500/10 text-purple-400 font-medium shadow-[inset_2px_0_0_0_#a855f7]' : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                  activeTab === item.id ? 'bg-indigo-500/10 text-indigo-500 font-medium shadow-[inset_2px_0_0_0_#6366f1]' : theme === 'dark' ? 'text-gray-400 hover:bg-white/5 hover:text-white' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}>
                 <Icon style={{ width: 16, height: 16 }} className="mr-3" /> {item.label}
               </button>
@@ -1014,26 +1120,38 @@ const App = () => {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-8 relative">
+      <main className="flex-1 overflow-y-auto p-8 relative custom-scrollbar">
         <div className="max-w-6xl mx-auto space-y-8 pb-12">
-          <header className="flex flex-col sm:flex-row sm:justify-between sm:items-end pb-6 border-b border-white/10 gap-4">
+          <header className={`flex flex-col sm:flex-row sm:justify-between sm:items-end pb-6 border-b gap-4 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}>
             <div>
-              <h2 className="text-3xl font-bold text-white tracking-tight">
+              <h2 className={`text-3xl font-bold tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
                 {navItems.find(i => i.id === activeTab)?.label}
               </h2>
-              <p className="text-gray-400 mt-1">
+              <p className={`mt-1 ${theme === 'dark' ? 'text-gray-400' : 'text-slate-500'}`}>
                 {activeTab === 'search_monitor' ? 'Track custom keywords & API-connected search engines' : 
                  activeTab === 'sov_analysis' ? 'Competitive source distribution mapping' :
                  activeTab === 'mcp_integration' ? 'AI Retrieval Intelligence & Generative Search Observability' :
+                 activeTab === 'subreddit_suggester' ? 'Discover high-ROI subreddits & draft genuine content' :
+                 activeTab === 'competitor_analyzer' ? 'Track competitor mentions & generate strategic replies' :
                  'Attribution & semantic knowledge tracking'}
               </p>
             </div>
             
-            <div className="flex items-center space-x-3 bg-gradient-to-r from-white/10 to-white/5 rounded-full px-5 py-2.5 border border-white/10 shadow-lg cursor-pointer hover:bg-white/10 transition-colors" onClick={() => setActiveTab('settings')}>
-              <div className="w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center">
-                <Icons.User style={{ width: 14, height: 14 }} className="text-purple-400" />
+            <div className="flex items-center gap-4">
+              <button 
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                className={`p-2 rounded-full border transition-colors ${theme === 'dark' ? 'border-white/10 hover:bg-white/10 text-yellow-400' : 'border-slate-200 hover:bg-slate-100 text-indigo-500'}`}
+                title="Toggle Theme"
+              >
+                {theme === 'dark' ? <Icons.Sun style={{width:18, height:18}}/> : <Icons.Moon style={{width:18, height:18}}/>}
+              </button>
+
+              <div className={`flex items-center space-x-3 rounded-full px-5 py-2.5 border shadow-sm cursor-pointer transition-colors ${theme === 'dark' ? 'bg-gradient-to-r from-white/10 to-white/5 border-white/10 hover:bg-white/10' : 'bg-white border-slate-200 hover:bg-slate-50'}`} onClick={() => setActiveTab('settings')}>
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center ${theme === 'dark' ? 'bg-indigo-500/20' : 'bg-indigo-100'}`}>
+                  <Icons.User style={{ width: 14, height: 14 }} className="text-indigo-600 dark:text-indigo-400" />
+                </div>
+                <span className={`text-sm font-semibold tracking-wide ${theme === 'dark' ? 'text-white' : 'text-slate-700'}`}>{username}</span>
               </div>
-              <span className="text-sm font-semibold tracking-wide">{username}</span>
             </div>
           </header>
 
@@ -1043,7 +1161,7 @@ const App = () => {
             {activeTab === 'dashboard' && (
               <div className="space-y-8">
                 {error && (
-                  <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 flex items-center text-red-400 text-sm shadow-lg">
+                  <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 flex items-center text-red-600 dark:text-red-400 text-sm shadow-sm">
                     <Icons.Shield className="mr-3 flex-shrink-0" style={{ width: 20, height: 20 }} />
                     <div><span className="font-medium">Notice:</span> {error}</div>
                   </div>
@@ -1053,47 +1171,80 @@ const App = () => {
                    {dashboardTimeRange === 'custom' && (
                      <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-3 shadow-inner h-10 animate-in fade-in slide-in-from-right-4 duration-300">
                        <span className="text-xs text-gray-400">From</span>
-                       <input type="date" value={dashboardCustomDates.from} onChange={(e) => setDashboardCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                       <input type="date" value={dashboardCustomDates.from} onChange={(e) => setDashboardCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                        <span className="text-gray-600">-</span>
                        <span className="text-xs text-gray-400">To</span>
-                       <input type="date" value={dashboardCustomDates.to} onChange={(e) => setDashboardCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                       <input type="date" value={dashboardCustomDates.to} onChange={(e) => setDashboardCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                      </div>
                    )}
-                   <select value={dashboardTimeRange} onChange={(e) => setDashboardTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-gray-300 focus:outline-none focus:border-purple-500 shadow-inner h-10">
+                   <select value={dashboardTimeRange} onChange={(e) => setDashboardTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner h-10">
                      <option value="7">Last 7 Days</option><option value="30">Last 30 Days</option><option value="90">Last 90 Days</option><option value="custom">Custom Range...</option><option value="all">All Time</option>
                    </select>
                 </div>
 
+                {/* --- High-Level Dynamic Metrics --- */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-900/40 dark:to-black border border-indigo-200 dark:border-indigo-500/20 rounded-xl p-6 shadow-sm dark:shadow-lg relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.PieChart style={{ width: 80, height: 80 }} className="text-indigo-500 dark:text-indigo-400"/></div>
+                    <div className="relative z-10">
+                      <h4 className="text-indigo-600 dark:text-indigo-400 text-xs uppercase tracking-wider font-bold mb-2 flex items-center"><Icons.Activity className="mr-2" style={{width:16,height:16}}/> Live Ecosystem Share of Voice</h4>
+                      <div className="flex items-baseline gap-3">
+                        <p className="text-5xl font-black text-slate-800 dark:text-white">{sovData.redditStats.overallPercentage.toFixed(1)}%</p>
+                        <span className="text-sm font-medium text-slate-500 dark:text-gray-400 mb-1">Reddit SOV</span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-gray-500 mt-3">Calculated dynamically against {sovData.domains.length} tracked competitor domains and forums.</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-gradient-to-br from-fuchsia-50 to-white dark:from-fuchsia-900/40 dark:to-black border border-fuchsia-200 dark:border-fuchsia-500/20 rounded-xl p-6 shadow-sm dark:shadow-lg relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.Star style={{ width: 80, height: 80 }} className="text-fuchsia-500 dark:text-fuchsia-400"/></div>
+                    <div className="relative z-10">
+                      <h4 className="text-fuchsia-600 dark:text-fuchsia-400 text-xs uppercase tracking-wider font-bold mb-2 flex items-center"><Icons.Target className="mr-2" style={{width:16,height:16}}/> Top Ranked Keyword</h4>
+                      <div className="flex flex-col justify-center h-[48px]">
+                        {topRankingKeyword.text === "No successful queries yet" ? (
+                           <p className="text-xl font-medium text-slate-400 dark:text-gray-500 italic">No ranked queries discovered yet.</p>
+                        ) : (
+                           <>
+                             <p className="text-2xl font-bold text-slate-800 dark:text-white truncate" title={topRankingKeyword.text}>"{topRankingKeyword.text}"</p>
+                             <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400 mt-1">Ranking: {topRankingKeyword.rank}</span>
+                           </>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-gray-500 mt-3">The query where Document360 explicitly wins AI citation context.</p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 shadow-xl relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-10"><Icons.Layers style={{ width: 40, height: 40 }}/></div>
+                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.Layers style={{ width: 40, height: 40 }} className="text-indigo-500"/></div>
                     <h4 className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Posts Published</h4>
                     <p className="text-3xl font-bold text-white">{dashboardData.postsPublished}</p>
                   </div>
-                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 shadow-xl relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-10"><Icons.MessageSquare style={{ width: 40, height: 40 }}/></div>
+                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.MessageSquare style={{ width: 40, height: 40 }} className="text-fuchsia-500"/></div>
                     <h4 className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Comments</h4>
                     <p className="text-3xl font-bold text-white">{dashboardData.commentsPublished}</p>
                   </div>
-                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 shadow-xl relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-10"><Icons.Eye style={{ width: 40, height: 40 }}/></div>
-                    <h4 className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Avg. Views</h4>
+                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.Eye style={{ width: 40, height: 40 }} className="text-blue-500"/></div>
+                    <h4 className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Est. Views</h4>
                     <p className="text-3xl font-bold text-white">{dashboardData.totalViews.toLocaleString()}</p>
                   </div>
-                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 shadow-xl relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-10"><Icons.TrendingUp style={{ width: 40, height: 40 }}/></div>
+                  <div className="bg-white/5 border border-white/10 rounded-xl p-5 relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity"><Icons.TrendingUp style={{ width: 40, height: 40 }} className="text-emerald-500"/></div>
                     <h4 className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Total Upvotes</h4>
                     <p className="text-3xl font-bold text-white">{dashboardData.totalUpvotes.toLocaleString()}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl flex flex-col">
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 flex flex-col">
                   <div className="flex justify-between items-center mb-1">
                     <h3 className="font-semibold text-white flex items-center">
-                      <Icons.Activity className="mr-2 text-purple-400" style={{ width: 18, height: 18 }} />
+                      <Icons.Activity className="mr-2 text-indigo-500" style={{ width: 18, height: 18 }} />
                       Recent LLM Discoverability Trend
                     </h3>
-                    <select value={dashboardContentType} onChange={(e) => setDashboardContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-purple-500 shadow-inner">
+                    <select value={dashboardContentType} onChange={(e) => setDashboardContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner">
                       <option value="all">Posts & Comments</option><option value="post">Posts Only</option><option value="comment">Comments Only</option>
                     </select>
                   </div>
@@ -1114,42 +1265,42 @@ const App = () => {
                   <div className="flex items-center justify-between mb-6 border-b border-white/10 pb-4">
                     <div>
                       <h3 className="text-lg font-semibold text-white flex items-center">
-                        <Icons.Server className="mr-2 text-purple-400" style={{ width: 18, height: 18 }}/> Search Providers
+                        <Icons.Server className="mr-2 text-indigo-500" style={{ width: 18, height: 18 }}/> Search Providers
                       </h3>
                       <p className="text-sm text-gray-400 mt-1">Connect APIs for live execution. Gemini uses the built-in Canvas engine by default.</p>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     {providers.map(p => (
-                      <div key={p.id} className={`p-4 rounded-lg border transition-all ${p.enabled ? 'bg-purple-500/10 border-purple-500/30' : 'bg-black/40 border-white/10 opacity-70'}`}>
+                      <div key={p.id} className={`p-4 rounded-lg border transition-all ${p.enabled ? 'bg-indigo-500/10 border-indigo-500/30' : 'bg-black/40 border-white/10 opacity-70'}`}>
                         <div className="flex justify-between items-start mb-3">
                           <span className="font-medium text-sm text-white">{p.name}</span>
-                          <button onClick={() => toggleProvider(p.id)} className={`w-10 h-5 rounded-full relative transition-colors ${p.enabled ? 'bg-purple-500' : 'bg-gray-700'}`}>
+                          <button onClick={() => toggleProvider(p.id)} className={`w-10 h-5 rounded-full relative transition-colors ${p.enabled ? 'bg-indigo-500' : 'bg-gray-400 dark:bg-gray-700'}`}>
                             <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${p.enabled ? 'translate-x-5' : 'translate-x-1'}`}></div>
                           </button>
                         </div>
                         
                         {editingProviderId === p.id ? (
                            <div className="mt-3 animate-in fade-in slide-in-from-top-1">
-                             <input type="password" placeholder="sk-..." value={tempApiKey} onChange={(e) => setTempApiKey(e.target.value)} className="w-full bg-black/60 border border-purple-400/50 rounded px-2 py-1 text-xs text-white mb-2 focus:outline-none focus:border-purple-400"/>
+                             <input type="password" placeholder="sk-..." value={tempApiKey} onChange={(e) => setTempApiKey(e.target.value)} className="w-full bg-black/60 border border-white/20 rounded px-2 py-1 text-xs text-white mb-2 focus:outline-none focus:border-indigo-500"/>
                              <div className="flex gap-2">
-                               <button onClick={() => saveApiKey(p.id)} className="bg-purple-500/20 text-purple-400 text-xs px-2 py-1 rounded hover:bg-purple-500/30 flex-1">Save</button>
-                               <button onClick={() => setEditingProviderId(null)} className="bg-gray-500/20 text-gray-400 text-xs px-2 py-1 rounded hover:bg-gray-500/30">Cancel</button>
+                               <button onClick={() => saveApiKey(p.id)} className="bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs px-2 py-1 rounded hover:bg-indigo-500/30 flex-1 font-medium">Save</button>
+                               <button onClick={() => setEditingProviderId(null)} className="bg-gray-500/20 text-gray-600 dark:text-gray-400 text-xs px-2 py-1 rounded hover:bg-gray-500/30 font-medium">Cancel</button>
                              </div>
                            </div>
                         ) : (
                            <div className="flex items-center justify-between text-xs mt-1">
                              {p.isCustom ? (
                                p.apiKey ? 
-                                 <span className="text-green-400 flex items-center"><Icons.CheckCircle className="mr-1" style={{width: 12, height:12}}/> API Active</span> : 
-                                 <span className="text-yellow-500 flex items-center"><Icons.AlertCircle className="mr-1" style={{width: 12, height:12}}/> Needs Key</span>
+                                 <span className="text-emerald-600 dark:text-emerald-400 flex items-center font-medium"><Icons.CheckCircle className="mr-1" style={{width: 12, height:12}}/> API Active</span> : 
+                                 <span className="text-amber-600 dark:text-yellow-500 flex items-center font-medium"><Icons.AlertCircle className="mr-1" style={{width: 12, height:12}}/> Needs Key</span>
                              ) : (
-                               <span className="text-purple-400 flex items-center" title="Using secure built-in environment API"><Icons.Globe className="mr-1" style={{width: 12, height:12}}/> Built-In Fallback</span>
+                               <span className="text-indigo-600 dark:text-indigo-400 flex items-center font-medium" title="Using secure built-in environment API"><Icons.Globe className="mr-1" style={{width: 12, height:12}}/> Built-In Fallback</span>
                              )}
                              
                              {p.isCustom && (
-                               <button onClick={() => { setEditingProviderId(p.id); setTempApiKey(p.apiKey); }} className="text-gray-400 hover:text-white p-1 bg-white/5 rounded transition-colors" title="Set API Key">
-                                  <Icons.Key style={{width: 14, height: 14}} />
+                               <button onClick={() => { setEditingProviderId(p.id); setTempApiKey(p.apiKey); }} className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-white px-2 py-1 bg-indigo-50 dark:bg-white/5 rounded transition-colors font-medium" title="Set API Key">
+                                  Set Key
                                </button>
                              )}
                            </div>
@@ -1162,36 +1313,36 @@ const App = () => {
                 {/* Query Library */}
                 <div className="bg-white/5 border border-white/10 rounded-xl shadow-xl overflow-hidden">
                   <div className="flex border-b border-white/10 bg-black/40">
-                    <button onClick={() => setMonitorSubTab('manual')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'manual' ? 'border-b-2 border-purple-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Manual Queries</button>
-                    <button onClick={() => setMonitorSubTab('context')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'context' ? 'border-b-2 border-fuchsia-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Context & Sources</button>
-                    <button onClick={() => setMonitorSubTab('auto')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'auto' ? 'border-b-2 border-green-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Auto-Discovery</button>
+                    <button onClick={() => setMonitorSubTab('manual')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'manual' ? 'border-b-2 border-indigo-500 text-indigo-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'}`}>Manual Queries</button>
+                    <button onClick={() => setMonitorSubTab('context')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'context' ? 'border-b-2 border-fuchsia-500 text-fuchsia-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'}`}>Context & Sources</button>
+                    <button onClick={() => setMonitorSubTab('auto')} className={`px-6 py-4 text-sm font-medium transition-colors ${monitorSubTab === 'auto' ? 'border-b-2 border-emerald-500 text-emerald-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'}`}>Auto-Discovery</button>
                   </div>
 
                   <div className="p-6 border-b border-white/10 bg-black/20">
                      {monitorSubTab === 'manual' && (
                        <div className="flex flex-col sm:flex-row gap-3">
-                          <input type="text" value={newQueryCategory} onChange={(e) => setNewQueryCategory(e.target.value)} placeholder="Topic/Category (Optional)" className="w-full sm:w-40 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-purple-500" list="category-suggestions" />
+                          <input type="text" value={newQueryCategory} onChange={(e) => setNewQueryCategory(e.target.value)} placeholder="Topic/Category (Optional)" className="w-full sm:w-40 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" list="category-suggestions" />
                           <datalist id="category-suggestions"><option value="DevTools" /><option value="Debugging" /><option value="AEO" /><option value="React" /></datalist>
-                          <input type="text" value={newQueryText} onChange={(e) => setNewQueryText(e.target.value)} placeholder="Enter search query..." className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-purple-500" />
-                          <button onClick={handleAddNewQuery} disabled={!newQueryText} className="bg-purple-500/20 text-purple-400 px-6 py-2 rounded-lg font-medium">Add Query</button>
+                          <input type="text" value={newQueryText} onChange={(e) => setNewQueryText(e.target.value)} placeholder="Enter search query..." className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+                          <button onClick={handleAddNewQuery} disabled={!newQueryText} className="bg-indigo-500/20 text-indigo-700 dark:text-indigo-400 px-6 py-2 rounded-lg font-medium">Add Query</button>
                        </div>
                      )}
                      {monitorSubTab === 'context' && (
                        <div>
-                          <p className="text-sm text-gray-400 mb-4">Structure your tracking ecosystem. Define core brands, specific topics, and target URLs to drive logical Auto-Discovery analysis.</p>
+                          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Structure your tracking ecosystem. Define core brands, specific topics, and target URLs to drive logical Auto-Discovery analysis.</p>
                           <div className="flex gap-3 mb-4">
                             <select value={newSourceType} onChange={(e) => setNewSourceType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none w-36">
                               <option value="brand">Brand / Product</option>
                               <option value="keyword">Topic / Keyword</option>
                               <option value="url">Domain / URL</option>
                             </select>
-                            <input type="text" value={newSourceValue} onChange={(e) => setNewSourceValue(e.target.value)} placeholder={newSourceType === 'url' ? 'e.g. docs.domain.com' : 'e.g. Enterprise AI'} className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-purple-500" />
-                            <button onClick={() => { if(newSourceValue.trim()) { setQueryContextSources([...queryContextSources, {id: Date.now().toString(), type: newSourceType, value: newSourceValue.trim()}]); setNewSourceValue(''); } }} className="bg-fuchsia-500/20 text-fuchsia-400 px-6 py-2 rounded-lg font-medium hover:bg-fuchsia-500/30 transition-colors">Add Source</button>
+                            <input type="text" value={newSourceValue} onChange={(e) => setNewSourceValue(e.target.value)} placeholder={newSourceType === 'url' ? 'e.g. docs.domain.com' : 'e.g. Enterprise AI'} className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-fuchsia-500" />
+                            <button onClick={() => { if(newSourceValue.trim()) { setQueryContextSources([...queryContextSources, {id: Date.now().toString(), type: newSourceType, value: newSourceValue.trim()}]); setNewSourceValue(''); } }} className="bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-400 px-6 py-2 rounded-lg font-medium hover:bg-fuchsia-500/30 transition-colors">Add Source</button>
                           </div>
                           <div className="flex flex-wrap gap-2">
                              {queryContextSources.map((src) => (
-                                <div key={src.id} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center">
-                                   <span className="opacity-50 uppercase mr-2 text-[10px] tracking-wider">{src.type}</span> {src.value} <button onClick={() => setQueryContextSources(queryContextSources.filter(s => s.id !== src.id))} className="ml-2 text-gray-500 hover:text-red-400">&times;</button>
+                                <div key={src.id} className="bg-white/5 border border-white/10 text-gray-700 dark:text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center">
+                                   <span className="opacity-50 uppercase mr-2 text-[10px] tracking-wider">{src.type}</span> {src.value} <button onClick={() => setQueryContextSources(queryContextSources.filter(s => s.id !== src.id))} className="ml-2 text-gray-400 hover:text-red-500 dark:hover:text-red-400">&times;</button>
                                 </div>
                              ))}
                           </div>
@@ -1199,8 +1350,8 @@ const App = () => {
                      )}
                      {monitorSubTab === 'auto' && (
                        <div className="text-center py-4">
-                          <p className="text-sm text-gray-400 mb-4">Dynamically generate strictly logical, intent-driven queries based on your structured Brands and Keywords.</p>
-                          <button onClick={handleGenerateAutoQueries} disabled={loading} className="bg-green-600/20 text-green-400 hover:bg-green-600/40 px-6 py-2.5 rounded-lg font-medium mx-auto border border-green-500/30 transition-colors">
+                          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Dynamically generate strictly logical, intent-driven queries based on your structured Brands and Keywords.</p>
+                          <button onClick={handleGenerateAutoQueries} disabled={loading} className="bg-emerald-600/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/30 px-6 py-2.5 rounded-lg font-medium mx-auto border border-emerald-500/30 transition-colors">
                             {loading ? 'Discovering Context...' : 'Generate Intent-Driven Queries'}
                           </button>
                        </div>
@@ -1208,41 +1359,41 @@ const App = () => {
                   </div>
 
                   <div className="bg-black/20 p-4 border-b border-white/5 flex flex-wrap justify-between items-center gap-4">
-                     <span className="text-sm text-gray-400 font-medium px-2">Library Execution History</span>
+                     <span className="text-sm text-gray-600 dark:text-gray-400 font-medium px-2">Library Execution History</span>
                      <div className="flex gap-2 items-center">
                        {monitorTimeRange === 'custom' && (
                          <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-2 shadow-inner h-8 animate-in fade-in slide-in-from-right-4 duration-300">
-                           <input type="date" value={monitorCustomDates.from} onChange={(e) => setMonitorCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                           <input type="date" value={monitorCustomDates.from} onChange={(e) => setMonitorCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: theme }} />
                            <span className="text-gray-600">-</span>
-                           <input type="date" value={monitorCustomDates.to} onChange={(e) => setMonitorCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                           <input type="date" value={monitorCustomDates.to} onChange={(e) => setMonitorCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: theme }} />
                          </div>
                        )}
-                       <select value={monitorTimeRange} onChange={(e) => setMonitorTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-purple-500 shadow-inner">
+                       <select value={monitorTimeRange} onChange={(e) => setMonitorTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-gray-600 dark:text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner">
                          <option value="7">Last 7 Days</option><option value="30">Last 30 Days</option><option value="custom">Custom Range...</option><option value="all">All Time</option>
                        </select>
                      </div>
                   </div>
 
-                  <div className="divide-y divide-white/5 max-h-[600px] overflow-y-auto">
+                  <div className="divide-y divide-gray-100 dark:divide-white/5 max-h-[600px] overflow-y-auto">
                     {filteredSavedQueries.map(q => (
                       <div key={q.id} className="flex flex-col">
-                        <div className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-white/5 transition-colors cursor-pointer" onClick={() => setExpandedQueryId(expandedQueryId === q.id ? null : q.id)}>
+                        <div className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-white/5 transition-colors cursor-pointer group" onClick={() => setExpandedQueryId(expandedQueryId === q.id ? null : q.id)}>
                           <div className="flex-1">
                             <div className="flex items-center gap-3 mb-1">
-                              <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/20">{q.category}</span>
-                              <h4 className="font-medium text-white text-base">{q.text}</h4>
+                              <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-500/20">{q.category}</span>
+                              <h4 className="font-medium text-slate-800 dark:text-white text-base">{q.text}</h4>
                             </div>
-                            <div className="text-xs text-gray-400 mt-2 flex items-center gap-6">
+                            <div className="text-xs text-gray-500 dark:text-gray-400 mt-2 flex items-center gap-6">
                               <span>Last run: {q.lastRun ? new Date(q.lastRun * 1000).toLocaleString() : 'Never in selected period'}</span>
                               
                               {q.lastRun && (
-                                <div className="flex items-center gap-4 border-l border-white/10 pl-6">
-                                  <span className={`flex items-center font-medium ${q.profileSurfaced ? 'text-green-400' : 'text-gray-500'}`}>
+                                <div className="flex items-center gap-4 border-l border-gray-200 dark:border-white/10 pl-6">
+                                  <span className={`flex items-center font-medium ${q.profileSurfaced ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400 dark:text-gray-500'}`}>
                                     {q.profileSurfaced ? <Icons.CheckCircle className="mr-1.5" style={{width: 14, height:14}}/> : <Icons.AlertCircle className="mr-1.5" style={{width: 14, height:14}}/>} 
                                     Profile Surfaced
                                   </span>
                                   {q.profileSurfaced && q.combinedRankEquivalent !== 'Unranked' && (
-                                     <span className="flex items-center text-purple-400 font-medium">
+                                     <span className="flex items-center text-indigo-600 dark:text-indigo-400 font-medium">
                                        <Icons.Target className="mr-1" style={{width: 14, height:14}}/> 
                                        {q.combinedRankEquivalent}
                                      </span>
@@ -1253,15 +1404,15 @@ const App = () => {
                           </div>
                           
                           <div className="flex items-center gap-3">
-                            <button onClick={(e) => { e.stopPropagation(); handleRunStoredQuery(q.id); }} disabled={isExecutingQuery !== null} className="flex items-center gap-2 bg-purple-600/20 hover:bg-purple-600/40 text-purple-400 border border-purple-500/30 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
+                            <button onClick={(e) => { e.stopPropagation(); handleRunStoredQuery(q.id); }} disabled={isExecutingQuery !== null} className="flex items-center gap-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
                               {isExecutingQuery === q.id ? <Icons.RefreshCw className="animate-spin" style={{ width: 16, height: 16 }}/> : <Icons.Play style={{ width: 16, height: 16 }}/>}
                               Test Source
                             </button>
-                            <button onClick={(e) => handleRemoveQuery(e, q.id)} className="text-gray-500 hover:text-red-400 p-2 rounded transition-colors bg-white/5 hover:bg-red-500/10" title="Delete Query">
+                            <button onClick={(e) => handleRemoveQuery(e, q.id)} className="text-gray-400 hover:text-red-500 dark:hover:text-red-400 p-2 rounded transition-colors hover:bg-red-50 dark:hover:bg-red-500/10" title="Delete Query">
                               <Icons.Trash style={{ width: 16, height: 16 }} />
                             </button>
                             {q.lastRun && (
-                               <div className="text-gray-500 hover:text-white p-2">
+                               <div className="text-gray-400 hover:text-slate-800 dark:hover:text-white p-2">
                                  {expandedQueryId === q.id ? <Icons.ChevronUp style={{width: 18, height: 18}} /> : <Icons.ChevronDown style={{width: 18, height: 18}} />}
                                </div>
                             )}
@@ -1270,38 +1421,38 @@ const App = () => {
                         
                         {/* Expanded Details Panel with Optimization Tips */}
                         {expandedQueryId === q.id && q.lastRun && (
-                           <div className="bg-black/30 border-t border-white/5 p-6 animate-in slide-in-from-top-2">
-                              <h5 className="text-sm font-semibold text-white mb-4 flex items-center">
-                                <Icons.Lightbulb className="mr-2 text-yellow-400" style={{width: 16, height: 16}} /> 
+                           <div className="bg-slate-50 dark:bg-black/30 border-t border-gray-100 dark:border-white/5 p-6 animate-in slide-in-from-top-2">
+                              <h5 className="text-sm font-semibold text-slate-800 dark:text-white mb-4 flex items-center">
+                                <Icons.Lightbulb className="mr-2 text-amber-500 dark:text-yellow-400" style={{width: 16, height: 16}} /> 
                                 Context & Optimization Analysis
                               </h5>
                               
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 {/* Execution Stats */}
                                 <div className="space-y-4">
-                                  <div className="bg-white/5 rounded-lg p-4 border border-white/5 flex justify-between items-center">
+                                  <div className="bg-white dark:bg-white/5 rounded-lg p-4 border border-gray-200 dark:border-white/5 flex justify-between items-center shadow-sm dark:shadow-none">
                                      <div>
                                        <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Globe className="mr-1.5" style={{width: 14, height: 14}}/> Omni-Channel Ranking</div>
-                                       <div className="text-sm text-gray-300">Combined SERP & LLM Search</div>
+                                       <div className="text-sm text-slate-700 dark:text-gray-300">Combined SERP & LLM Search</div>
                                      </div>
                                      <div className="text-right">
                                        {q.combinedRankEquivalent !== 'Unranked' ? (
-                                         <div className={`text-sm font-bold px-3 py-1 rounded ${q.combinedRankEquivalent.includes('Tier 1') || q.combinedRankEquivalent.includes('Tier 2') ? 'text-green-400 bg-green-500/10' : 'text-yellow-400 bg-yellow-500/10'}`}>
+                                         <div className={`text-sm font-bold px-3 py-1 rounded ${q.combinedRankEquivalent.includes('Tier 1') || q.combinedRankEquivalent.includes('Tier 2') ? 'text-emerald-700 bg-emerald-100 dark:text-green-400 dark:bg-green-500/10' : 'text-amber-700 bg-amber-100 dark:text-yellow-400 dark:bg-yellow-500/10'}`}>
                                             {q.combinedRankEquivalent}
                                          </div>
                                        ) : (
-                                         <div className="text-sm font-bold text-gray-500 bg-black/50 px-3 py-1 rounded border border-white/5">Unranked</div>
+                                         <div className="text-sm font-bold text-gray-500 bg-gray-100 dark:bg-black/50 px-3 py-1 rounded border border-transparent dark:border-white/5">Unranked</div>
                                        )}
                                      </div>
                                   </div>
-                                  <div className="bg-white/5 rounded-lg p-4 border border-white/5 flex justify-between items-center">
+                                  <div className="bg-white dark:bg-white/5 rounded-lg p-4 border border-gray-200 dark:border-white/5 flex justify-between items-center shadow-sm dark:shadow-none">
                                      <div>
                                        <div className="text-xs text-gray-500 uppercase tracking-wider mb-1 flex items-center"><Icons.Layers className="mr-1.5" style={{width: 14, height: 14}}/> 10-Path Simulation</div>
-                                       <div className="text-sm text-gray-300">Profile matches across 10 query variants</div>
+                                       <div className="text-sm text-slate-700 dark:text-gray-300">Profile matches across 10 query variants</div>
                                      </div>
                                      <div className={`text-right flex flex-col items-end`}>
-                                        <span className="text-xs text-gray-400 mb-0.5"><span className="text-orange-400 font-bold">{q.totalRedditSurfaceCount}/10</span> Reddit Contexts</span>
-                                        <span className="text-xs text-gray-400"><span className="text-purple-400 font-bold">{q.userSurfaceCount}/10</span> Profile Selected</span>
+                                        <span className="text-xs text-slate-600 dark:text-gray-400 mb-0.5"><span className="text-orange-600 dark:text-orange-400 font-bold">{q.totalRedditSurfaceCount}/10</span> Reddit Contexts</span>
+                                        <span className="text-xs text-slate-600 dark:text-gray-400"><span className="text-indigo-600 dark:text-purple-400 font-bold">{q.userSurfaceCount}/10</span> Profile Selected</span>
                                      </div>
                                   </div>
                                 </div>
@@ -1311,7 +1462,7 @@ const App = () => {
                                   {q.optimizationTips?.map((tip, idx) => {
                                     if (!tip || typeof tip !== 'string') return null;
                                     return (
-                                    <div key={idx} className={`p-4 rounded-lg border ${tip.includes('Combined Visibility') ? 'bg-purple-500/10 border-purple-500/20 text-purple-200' : tip.includes('Verified') || tip.includes('Strong') || tip.includes('Context Provided') ? 'bg-green-500/10 border-green-500/20 text-green-200' : tip.includes('Mismatch') || tip.includes('Misleading') || tip.includes('Error') ? 'bg-red-500/10 border-red-500/20 text-red-200' : tip.includes('Lost') ? 'bg-orange-500/10 border-orange-500/20 text-orange-200' : tip.includes('Missed') ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-200' : 'bg-gray-800/50 border-gray-700 text-gray-300'} text-sm leading-relaxed`}>
+                                    <div key={idx} className={`p-4 rounded-lg border shadow-sm dark:shadow-none ${tip.includes('Combined Visibility') ? 'bg-indigo-50 border-indigo-200 text-indigo-900 dark:bg-indigo-500/10 dark:border-indigo-500/20 dark:text-indigo-200' : tip.includes('Verified') || tip.includes('Strong') || tip.includes('Context Provided') ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-200' : tip.includes('Mismatch') || tip.includes('Misleading') || tip.includes('Error') ? 'bg-red-50 border-red-200 text-red-900 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-200' : tip.includes('Lost') ? 'bg-orange-50 border-orange-200 text-orange-900 dark:bg-orange-500/10 dark:border-orange-500/20 dark:text-orange-200' : tip.includes('Missed') ? 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-yellow-500/10 dark:border-yellow-500/20 dark:text-yellow-200' : 'bg-gray-50 border-gray-200 text-gray-800 dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300'} text-sm leading-relaxed`}>
                                       {tip.includes(':') ? (
                                          <><strong className="font-semibold">{tip.substring(0, tip.indexOf(':'))}:</strong>{tip.substring(tip.indexOf(':') + 1)}</>
                                       ) : (
@@ -1321,21 +1472,21 @@ const App = () => {
                                   )})}
                                   
                                   <div className="flex items-center text-xs text-gray-500 mt-2">
-                                     <div className={`w-2 h-2 rounded-full mr-2 ${q.llmMentionsDoc360 ? 'bg-green-500' : 'bg-red-500'}`}></div>
-                                     AI Answer Contains Brand Mention: <span className="font-bold text-white ml-1">{q.llmMentionsDoc360 ? 'YES' : 'NO'}</span>
+                                     <div className={`w-2 h-2 rounded-full mr-2 ${q.llmMentionsDoc360 ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
+                                     AI Answer Contains Brand Mention: <span className="font-bold text-slate-800 dark:text-white ml-1">{q.llmMentionsDoc360 ? 'YES' : 'NO'}</span>
                                   </div>
                                 </div>
 
                                 {/* Dynamic AI Generated Snippet Box */}
                                 {q.doc360Snippet && (
-                                  <div className="md:col-span-2 bg-fuchsia-900/10 border border-fuchsia-500/20 rounded-lg p-5 mt-2 shadow-inner">
-                                    <div className="text-xs text-fuchsia-400 uppercase tracking-wider mb-2 font-bold flex items-center justify-between">
+                                  <div className="md:col-span-2 bg-fuchsia-50 dark:bg-fuchsia-900/10 border border-fuchsia-200 dark:border-fuchsia-500/20 rounded-lg p-5 mt-2 shadow-sm dark:shadow-inner">
+                                    <div className="text-xs text-fuchsia-700 dark:text-fuchsia-400 uppercase tracking-wider mb-2 font-bold flex items-center justify-between">
                                       <div className="flex items-center">
                                         <Icons.Target className="mr-2" style={{width: 14, height: 14}}/> 
-                                        {q.usedProviderName ? `AI Generated Answer Snippet ` : 'AI Generated Answer Snippet'}
+                                        {q.usedProviderName ? `AI Generated Answer Snippet (${q.usedProviderName})` : 'AI Generated Answer Snippet'}
                                       </div>
                                     </div>
-                                    <p className="text-sm text-fuchsia-100 italic leading-relaxed">
+                                    <p className="text-sm text-fuchsia-900 dark:text-fuchsia-100 italic leading-relaxed">
                                       "{q.doc360Snippet}"
                                     </p>
                                   </div>
@@ -1343,12 +1494,12 @@ const App = () => {
 
                                 {/* Surfaced Source Exact Link */}
                                 {q.profileSurfaced && q.surfacedPostUrl ? (
-                                  <div className="bg-purple-900/10 rounded-lg p-4 border border-purple-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
+                                  <div className="bg-indigo-50 dark:bg-indigo-900/10 rounded-lg p-4 border border-indigo-200 dark:border-indigo-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2 shadow-sm dark:shadow-none">
                                      <div className="flex-1 min-w-0">
-                                       <div className="text-xs text-purple-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
+                                       <div className="text-xs text-indigo-700 dark:text-indigo-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
                                          <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> Top Surfaced Source (Your Profile)
                                        </div>
-                                       <div className="text-sm font-medium text-white truncate w-full" title={q.surfacedPostTitle}>
+                                       <div className="text-sm font-medium text-slate-900 dark:text-white truncate w-full" title={q.surfacedPostTitle}>
                                          {q.surfacedPostTitle}
                                        </div>
                                      </div>
@@ -1356,29 +1507,29 @@ const App = () => {
                                        href={q.surfacedPostUrl} 
                                        target="_blank" 
                                        rel="noreferrer" 
-                                       className="flex-shrink-0 flex items-center justify-center text-xs bg-purple-600/20 hover:bg-purple-600/40 text-purple-400 border border-purple-500/30 px-4 py-2 rounded-lg transition-colors font-medium whitespace-nowrap"
+                                       className="flex-shrink-0 flex items-center justify-center text-xs bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/40 text-indigo-700 dark:text-indigo-400 border border-indigo-300 dark:border-indigo-500/30 px-4 py-2 rounded-lg transition-colors font-medium whitespace-nowrap"
                                      >
                                        <Icons.ExternalLink className="mr-1.5" style={{width: 14, height: 14}}/> View Original Post
                                      </a>
                                   </div>
                                 ) : q.totalRedditSurfaceCount > 0 ? (
-                                  <div className="bg-orange-900/10 rounded-lg p-4 border border-orange-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
+                                  <div className="bg-orange-50 dark:bg-orange-900/10 rounded-lg p-4 border border-orange-200 dark:border-orange-500/20 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2 shadow-sm dark:shadow-none">
                                      <div className="flex-1 min-w-0">
-                                       <div className="text-xs text-orange-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
+                                       <div className="text-xs text-orange-700 dark:text-orange-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
                                          <Icons.AlertCircle className="mr-1.5" style={{width: 14, height: 14}}/> Outranked by External Reddit Thread
                                        </div>
-                                       <div className="text-sm font-medium text-white truncate w-full">
+                                       <div className="text-sm font-medium text-slate-900 dark:text-white truncate w-full">
                                          Reddit communities surfaced in the AI context, but your posts lacked the semantic density to be selected.
                                        </div>
                                      </div>
                                   </div>
                                 ) : (
-                                  <div className="bg-gray-900/20 rounded-lg p-4 border border-gray-600/30 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2">
+                                  <div className="bg-gray-100 dark:bg-gray-900/20 rounded-lg p-4 border border-gray-300 dark:border-gray-600/30 md:col-span-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2 shadow-sm dark:shadow-none">
                                      <div className="flex-1 min-w-0">
-                                       <div className="text-xs text-gray-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
+                                       <div className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 font-semibold flex items-center">
                                          <Icons.Globe className="mr-1.5" style={{width: 14, height: 14}}/> Official Docs & Competitors Dominate
                                        </div>
-                                       <div className="text-sm font-medium text-gray-300 truncate w-full">
+                                       <div className="text-sm font-medium text-slate-700 dark:text-gray-300 truncate w-full">
                                          Reddit was completely omitted from the AI's source pool for these queries.
                                        </div>
                                      </div>
@@ -1401,132 +1552,137 @@ const App = () => {
                   <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-6 border-b border-white/10 pb-6">
                     <div>
                       <h3 className="text-xl font-semibold text-white flex items-center">
-                        <Icons.PieChart className="mr-2 text-green-400" style={{ width: 20, height: 20 }}/>
+                        <Icons.PieChart className="mr-2 text-emerald-500" style={{ width: 20, height: 20 }}/>
                         Competitive Source Distribution
                       </h3>
                       <p className="text-sm text-gray-400 mt-1">Live semantic analysis of Reddit's ecosystem contribution benchmarked against official domains.</p>
                     </div>
                     
                     <div className="flex flex-wrap gap-4 items-center">
-                       <div className="flex items-center space-x-4 bg-black/50 border border-white/10 rounded-lg px-4 h-[38px]">
-                         <div className="flex items-center">
-                           <span className="text-sm font-medium text-gray-300 mr-2">Live Scanner</span>
-                           <button onClick={() => setIsLiveScanning(!isLiveScanning)} className={`w-9 h-4.5 rounded-full relative transition-colors ${isLiveScanning ? 'bg-green-500' : 'bg-gray-700'}`}>
-                             <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${isLiveScanning ? 'translate-x-5' : 'translate-x-1'}`}></div>
-                           </button>
-                         </div>
-                         <div className="w-px h-5 bg-white/20"></div>
-                         <div className="flex items-center" title="Split overall Reddit visibility to show your specific profile contribution">
-                           <span className="text-sm font-medium text-gray-300 mr-2">Isolate My Profile</span>
-                           <button onClick={() => setShowUserContribution(!showUserContribution)} className={`w-9 h-4.5 rounded-full relative transition-colors ${showUserContribution ? 'bg-purple-500' : 'bg-gray-700'}`}>
-                             <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform ${showUserContribution ? 'translate-x-5' : 'translate-x-1'}`}></div>
-                           </button>
-                         </div>
+                       <div className="bg-black/50 border border-white/10 rounded-lg p-1 flex shadow-inner">
+                         <button onClick={() => { setSovViewMode('live'); setIsLiveScanning(!isLiveScanning); }} className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center ${sovViewMode === 'live' ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-300'}`}>
+                           {isLiveScanning ? <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-2"></span> : <Icons.Play style={{width:12,height:12}} className="mr-1"/>} Live Auto-Scanner
+                         </button>
+                       </div>
+                       
+                       <div className="h-6 w-px bg-gray-300 dark:bg-white/20 mx-1 hidden sm:block"></div>
+
+                       <div className="flex items-center" title="Split overall Reddit visibility to show your specific profile contribution">
+                         <span className="text-sm font-medium text-slate-700 dark:text-gray-300 mr-2">Isolate Profile</span>
+                         <button onClick={() => setShowUserContribution(!showUserContribution)} className={`w-9 h-4.5 rounded-full relative transition-colors ${showUserContribution ? 'bg-indigo-500' : 'bg-gray-300 dark:bg-gray-700'}`}>
+                           <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${showUserContribution ? 'translate-x-5' : 'translate-x-1'}`}></div>
+                         </button>
                        </div>
 
                        <div className="flex gap-2 items-center">
                          {sovTimeRange === 'custom' && (
                            <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-2 shadow-inner h-[38px] animate-in fade-in slide-in-from-right-4 duration-300">
-                             <input type="date" value={sovCustomDates.from} onChange={(e) => setSovCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                             <input type="date" value={sovCustomDates.from} onChange={(e) => setSovCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: theme }} />
                              <span className="text-gray-600">-</span>
-                             <input type="date" value={sovCustomDates.to} onChange={(e) => setSovCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                             <input type="date" value={sovCustomDates.to} onChange={(e) => setSovCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: theme }} />
                            </div>
                          )}
-                         <select value={sovTimeRange} onChange={(e) => setSovTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-purple-500 shadow-inner h-[38px]">
+                         <select value={sovTimeRange} onChange={(e) => setSovTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-slate-700 dark:text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner h-[38px]">
                             <option value="7">Last 7 Days</option><option value="30">Last 30 Days</option><option value="custom">Custom Range...</option><option value="all">All Time</option>
                          </select>
                        </div>
                     </div>
                   </div>
 
-                  <div className="mb-6 flex gap-3">
-                     <input type="text" value={newSovDomain} onChange={(e) => setNewSovDomain(e.target.value)} placeholder="Add custom competitor domain (e.g. docs.company.com)" className="bg-black/50 border border-white/10 rounded-lg px-4 py-2 text-sm text-white w-full sm:w-80 focus:outline-none focus:border-purple-500" />
-                     <button onClick={() => { if(newSovDomain.trim()) { setCustomSovDomains([...customSovDomains, newSovDomain.trim()]); setNewSovDomain(''); } }} className="bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 px-4 py-2 rounded-lg font-medium text-sm transition-colors border border-purple-500/30">Track Domain</button>
+                  <div className="mb-6 flex flex-col sm:flex-row gap-3">
+                     <input type="text" value={newSovDomain} onChange={(e) => setNewSovDomain(e.target.value)} placeholder="Add custom competitor domain (e.g. docs.company.com)" className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white w-full sm:w-80 focus:outline-none focus:border-indigo-500 shadow-inner" />
+                     <button onClick={() => { if(newSovDomain.trim()) { setCustomSovDomains([...customSovDomains, newSovDomain.trim()]); setNewSovDomain(''); } }} className="bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400 px-6 py-2.5 rounded-lg font-medium text-sm transition-colors border border-indigo-200 dark:border-indigo-500/30 whitespace-nowrap">Track Domain</button>
                   </div>
                   {customSovDomains.length > 0 && (
                      <div className="flex flex-wrap gap-2 mb-6">
                         {customSovDomains.map((cd, i) => (
-                           <div key={i} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center">
-                              {cd} <button onClick={() => setCustomSovDomains(customSovDomains.filter(x => x !== cd))} className="ml-2 text-gray-500 hover:text-red-400">&times;</button>
+                           <div key={i} className="bg-white/5 border border-white/10 text-slate-700 dark:text-gray-300 px-3 py-1.5 rounded-full text-xs flex items-center shadow-sm dark:shadow-none">
+                              {cd} <button onClick={() => setCustomSovDomains(customSovDomains.filter(x => x !== cd))} className="ml-2 text-gray-400 hover:text-red-500 dark:hover:text-red-400">&times;</button>
                            </div>
                         ))}
                      </div>
                   )}
 
-                  {sovData.domains.length === 0 ? (
-                    <div className="text-center py-12 text-gray-500">Run queries in the Search Monitor to generate Share of Voice data for this period.</div>
+                  {sovViewMode === 'live' && liveSovData.length === 0 ? (
+                    <div className="text-center py-16 animate-in fade-in bg-black/5 border border-white/5 rounded-xl">
+                       <Icons.Cpu className="mx-auto text-emerald-500/50 mb-4" style={{width: 48, height: 48}} />
+                       <h3 className="text-lg font-medium text-slate-900 dark:text-white mb-2">Live Auto-Scanner Active</h3>
+                       <p className="text-slate-500 dark:text-gray-400 text-sm max-w-md mx-auto mb-6">This engine dynamically generates semantic search variants for your indexed posts and calculates historical RAG discovery weighting. Awaiting first tick...</p>
+                    </div>
+                  ) : sovData.domains.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">Run queries in the Search Monitor or activate the Live Auto-Scanner to generate Share of Voice data.</div>
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in fade-in">
                       {/* Left: Visual Stacked Bar & Top Stats */}
                       <div className="lg:col-span-2 space-y-8">
-                        <div className="p-5 bg-black/40 rounded-xl border border-white/5">
+                        <div className="p-6 bg-black/40 rounded-xl border border-white/5 shadow-sm dark:shadow-none">
                            <div className="flex justify-between items-end mb-4">
-                             <h4 className="text-sm font-medium text-gray-400 uppercase tracking-wider">
+                             <h4 className="text-sm font-semibold text-slate-500 dark:text-gray-400 uppercase tracking-wider">
                                {showUserContribution ? "YOUR PROFILE'S SOV" : "OVERALL REDDIT SOV"}
                              </h4>
-                             <span className="text-3xl font-bold text-white">
+                             <span className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">
                                {showUserContribution ? sovData.redditStats.userPercentage.toFixed(1) : sovData.redditStats.overallPercentage.toFixed(1)}%
                              </span>
                            </div>
                            
                            {/* Vercel-style Multi-color Progress Bar */}
-                           <div className="w-full h-6 rounded-full overflow-hidden flex shadow-inner">
+                           <div className="w-full h-8 rounded-full overflow-hidden flex shadow-inner bg-slate-100 dark:bg-black/50 border border-slate-200 dark:border-white/5">
                              {sovData.domains.map((d, i) => {
-                               let color = 'bg-gray-600';
+                               let color = 'bg-gray-400 dark:bg-gray-600';
                                if (d.type === 'reddit') color = 'bg-[#ff4500]';
-                               else if (d.type === 'user') color = 'bg-purple-500';
-                               else if (d.type === 'docs') color = 'bg-purple-500';
+                               else if (d.type === 'user') color = 'bg-indigo-500';
+                               else if (d.type === 'docs') color = 'bg-blue-500';
                                else if (d.type === 'forum') color = 'bg-yellow-500'; 
-                               else if (d.type === 'github') color = 'bg-gray-400';
+                               else if (d.type === 'github') color = 'bg-slate-800 dark:bg-gray-400';
                                
                                return (
-                                 <div key={d.domain} className={`${color} h-full border-r border-black/20 last:border-0 hover:opacity-80 transition-opacity relative group`} style={{width: `${d.percentage}%`}}>
-                                    <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 transform -translate-x-1/2 bg-black text-xs px-2 py-1 rounded text-white whitespace-nowrap z-10 pointer-events-none">
-                                      {d.domain} ({d.percentage.toFixed(1)}%)
+                                 <div key={d.domain} className={`${color} h-full border-r border-black/10 dark:border-black/20 last:border-0 hover:opacity-80 transition-opacity relative group`} style={{width: `${d.percentage}%`}}>
+                                    <div className="absolute opacity-0 group-hover:opacity-100 -top-10 left-1/2 transform -translate-x-1/2 bg-slate-900 dark:bg-black text-xs px-2.5 py-1 rounded-md text-white whitespace-nowrap z-10 pointer-events-none shadow-lg after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-slate-900 dark:after:border-t-black">
+                                      {d.domain} <span className="font-bold ml-1">{d.percentage.toFixed(1)}%</span>
                                     </div>
                                  </div>
                                )
                              })}
                            </div>
                            
-                           <div className="flex flex-wrap gap-4 mt-5 text-xs text-gray-400">
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-[#ff4500] mr-2"></div> Reddit (Overall)</div>
-                             {showUserContribution && <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-purple-500 mr-2"></div> Reddit (Your Posts)</div>}
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-purple-500 mr-2"></div> Official Docs</div>
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-yellow-500 mr-2"></div> Forums (HN, SO)</div>
-                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-gray-600 mr-2"></div> External Links</div>
+                           <div className="flex flex-wrap gap-4 mt-6 text-xs text-slate-600 dark:text-gray-400 font-medium">
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-[#ff4500] mr-2 shadow-sm"></div> Reddit (Overall)</div>
+                             {showUserContribution && <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-indigo-500 mr-2 shadow-sm"></div> Reddit (Your Posts)</div>}
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-blue-500 mr-2 shadow-sm"></div> Official Docs</div>
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-yellow-500 mr-2 shadow-sm"></div> Forums (HN, SO)</div>
+                             <div className="flex items-center"><div className="w-3 h-3 rounded-full bg-gray-400 dark:bg-gray-600 mr-2 shadow-sm"></div> External Links</div>
                            </div>
                         </div>
 
                         {/* Chronological SOV Timeline */}
                         {sovData.timelineData?.length > 0 && (
-                          <div className="p-5 bg-black/40 rounded-xl border border-white/5 animate-in slide-in-from-bottom-4">
-                             <h4 className="text-sm font-medium text-white mb-2 flex items-center">
-                               <Icons.Activity className="mr-2 text-purple-400" style={{ width: 16, height: 16 }} />
+                          <div className="p-6 bg-black/40 rounded-xl border border-white/5 shadow-sm dark:shadow-none animate-in slide-in-from-bottom-4">
+                             <h4 className="text-sm font-semibold text-slate-800 dark:text-white mb-2 flex items-center">
+                               <Icons.Activity className="mr-2 text-indigo-500" style={{ width: 16, height: 16 }} />
                                Historical Discoverability Timeline
                              </h4>
-                             <p className="text-xs text-gray-500 mb-4">Semantic visibility density mapped over time.</p>
+                             <p className="text-xs text-slate-500 dark:text-gray-500 mb-4">Reddit SOV mapped by original post publication date across {sovViewMode === 'live' ? 'live semantic clusters' : '10-query semantic clusters'}.</p>
                              <SovTimelineChart data={sovData.timelineData} />
                           </div>
                         )}
 
                         <div>
-                          <h4 className="text-sm font-medium text-white mb-4">Domain Visibility Ranking</h4>
+                          <h4 className="text-sm font-semibold text-slate-800 dark:text-white mb-4">Domain Visibility Ranking</h4>
                           <div className="space-y-3">
                             {sovData.domains.map((d, i) => (
-                              <div key={d.domain} className="flex items-center p-3 bg-white/5 rounded-lg">
-                                <div className="w-6 text-center text-xs font-bold text-gray-500 mr-3">#{i+1}</div>
+                              <div key={d.domain} className="flex items-center p-4 bg-white/5 rounded-xl border border-transparent dark:border-white/5 shadow-sm dark:shadow-none hover:bg-white/10 transition-colors">
+                                <div className="w-6 text-center text-xs font-bold text-slate-400 dark:text-gray-500 mr-3">#{i+1}</div>
                                 <div className="flex-1">
-                                  <div className="flex justify-between mb-1">
-                                    <span className="text-sm font-medium text-white flex items-center">
+                                  <div className="flex justify-between mb-1.5">
+                                    <span className="text-sm font-medium text-slate-800 dark:text-white flex items-center">
                                       {d.type === 'reddit' && <Icons.Target className="text-[#ff4500] mr-1.5" style={{width: 14, height:14}} />}
-                                      {d.type === 'user' && <Icons.User className="text-purple-500 mr-1.5" style={{width: 14, height:14}} />}
+                                      {d.type === 'user' && <Icons.User className="text-indigo-500 mr-1.5" style={{width: 14, height:14}} />}
                                       {d.domain}
                                     </span>
-                                    <span className="text-sm font-bold text-gray-300">{d.percentage.toFixed(1)}%</span>
+                                    <span className="text-sm font-bold text-slate-600 dark:text-gray-300">{d.percentage.toFixed(1)}%</span>
                                   </div>
-                                  <div className="w-full bg-black/50 rounded-full h-1.5">
-                                    <div className={`h-1.5 rounded-full ${d.type === 'reddit' ? 'bg-[#ff4500]' : d.type === 'user' ? 'bg-purple-500' : d.type === 'docs' ? 'bg-purple-500' : d.type === 'forum' ? 'bg-yellow-500' : 'bg-gray-500'}`} style={{ width: `${d.percentage}%` }}></div>
+                                  <div className="w-full bg-slate-200 dark:bg-black/50 rounded-full h-1.5 shadow-inner">
+                                    <div className={`h-1.5 rounded-full ${d.type === 'reddit' ? 'bg-[#ff4500]' : d.type === 'user' ? 'bg-indigo-500' : d.type === 'docs' ? 'bg-blue-500' : d.type === 'forum' ? 'bg-yellow-500' : 'bg-gray-400 dark:bg-gray-500'}`} style={{ width: `${d.percentage}%` }}></div>
                                   </div>
                                 </div>
                               </div>
@@ -1536,28 +1692,28 @@ const App = () => {
                       </div>
 
                       {/* Right: Subreddit Dominance */}
-                      <div className="bg-black/40 border border-white/5 rounded-xl p-5 h-fit">
-                        <h4 className="text-sm font-medium text-white mb-4 flex items-center">
-                          <Icons.Layers className="mr-2 text-gray-400" style={{ width: 16, height: 16 }} />
+                      <div className="bg-black/40 border border-white/5 rounded-xl p-6 h-fit shadow-sm dark:shadow-none">
+                        <h4 className="text-sm font-semibold text-slate-800 dark:text-white mb-4 flex items-center">
+                          <Icons.Layers className="mr-2 text-slate-400 dark:text-gray-400" style={{ width: 16, height: 16 }} />
                           Subreddit Distribution
                         </h4>
-                        <p className="text-xs text-gray-500 mb-5">Breakdown of internal Reddit citations observed across providers.</p>
+                        <p className="text-xs text-slate-500 dark:text-gray-500 mb-6">Breakdown of internal Reddit citations observed across providers.</p>
                         
                         {sovData.subreddits.length === 0 ? (
-                          <div className="text-sm text-gray-600 text-center py-6">No specific subreddits surfaced yet.</div>
+                          <div className="text-sm text-slate-400 dark:text-gray-600 text-center py-6">No specific subreddits surfaced yet.</div>
                         ) : (
-                          <div className="space-y-4">
+                          <div className="space-y-5">
                             {sovData.subreddits.map((sub, i) => {
                               const totalSubWeight = sovData.subreddits.reduce((acc, s) => acc + s.weight, 0);
                               const subPercent = (sub.weight / totalSubWeight) * 100;
                               return (
-                                <div key={sub.name} className="relative">
+                                <div key={sub.name} className="relative group">
                                   <div className="flex justify-between text-sm mb-1.5 relative z-10">
-                                    <span className="text-gray-300 font-medium">r/{sub.name}</span>
-                                    <span className="text-white font-bold">{subPercent.toFixed(0)}%</span>
+                                    <span className="text-slate-700 dark:text-gray-300 font-medium group-hover:text-slate-900 dark:group-hover:text-white transition-colors">r/{sub.name}</span>
+                                    <span className="text-slate-900 dark:text-white font-bold">{subPercent.toFixed(0)}%</span>
                                   </div>
-                                  <div className="w-full bg-white/5 rounded-sm h-6 absolute top-0 left-0 -z-0 overflow-hidden">
-                                     <div className="h-full bg-[#ff4500]/20" style={{width: `${subPercent}%`}}></div>
+                                  <div className="w-full bg-slate-100 dark:bg-white/5 rounded-sm h-7 absolute top-0 left-0 -z-0 overflow-hidden shadow-inner">
+                                     <div className="h-full bg-[#ff4500]/10 dark:bg-[#ff4500]/20 border-r border-[#ff4500]/30" style={{width: `${subPercent}%`}}></div>
                                   </div>
                                 </div>
                               )
@@ -1565,22 +1721,22 @@ const App = () => {
                           </div>
                         )}
                         
-                        <div className="mt-8 pt-6 border-t border-white/10">
+                        <div className="mt-8 pt-6 border-t border-slate-200 dark:border-white/10">
                           <div className="flex justify-between items-center text-sm">
-                            <span className="text-gray-400">Total Scans Performed</span>
-                            <span className="font-bold text-white">{sovData.redditStats.totalQueries}</span>
+                            <span className="text-slate-500 dark:text-gray-400">{sovViewMode === 'queries' ? 'Total Queries Analyzed' : 'Total Items Scanned'}</span>
+                            <span className="font-bold text-slate-800 dark:text-white">{sovData.redditStats.totalQueries}</span>
                           </div>
                           <div className="flex justify-between items-center text-sm mt-3">
-                            <span className="text-gray-400">Live Appearance Rate</span>
-                            <span className="font-bold text-green-400">
+                            <span className="text-slate-500 dark:text-gray-400">{sovViewMode === 'queries' ? 'Reddit Appearance Rate' : 'Posts Providing Visibility'}</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
                               {sovData.redditStats.totalQueries > 0 ? 
                                 ((sovData.redditStats.queriesAppearedIn / sovData.redditStats.totalQueries) * 100).toFixed(1) : 0}%
                             </span>
                           </div>
-                          {isLiveScanning && (
-                            <div className="mt-4 flex items-center justify-between text-xs text-green-400 bg-green-500/10 px-3 py-2 rounded">
-                               <span className="flex items-center"><Icons.RefreshCw className="animate-spin mr-2" style={{width:12, height:12}} /> Scanning Live...</span>
-                               <span>Active</span>
+                          {(isScanningProfile || isLiveScanning) && (
+                            <div className="mt-5 flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 rounded-lg border border-emerald-100 dark:border-emerald-500/20">
+                               <span className="flex items-center"><Icons.RefreshCw className="animate-spin mr-2" style={{width:14, height:14}} /> Scanning...</span>
+                               <span>{scanProgress.current > 0 ? `${scanProgress.current} / ${scanProgress.total}` : 'Live'}</span>
                             </div>
                           )}
                         </div>
@@ -1593,7 +1749,7 @@ const App = () => {
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
                       <div>
                         <h3 className="text-lg font-semibold text-white flex items-center">
-                          <Icons.Globe className="mr-2 text-purple-400" style={{ width: 18, height: 18 }}/>
+                          <Icons.Globe className="mr-2 text-indigo-500" style={{ width: 18, height: 18 }}/>
                           Global Ecosystem Share of Voice
                         </h3>
                         <p className="text-xs text-gray-400 mt-1">Brand presence comparison across top aggregate sources (Reddit, LinkedIn, Wiki, Directories) across all monitored queries.</p>
@@ -1605,15 +1761,15 @@ const App = () => {
                           let ecoColor = 'bg-gray-600';
                           if (eco.name === 'Reddit') ecoColor = 'bg-[#ff4500]';
                           else if (eco.name === 'Linkedin') ecoColor = 'bg-[#0077b5]';
-                          else if (eco.name === 'Wikipedia') ecoColor = 'bg-gray-300';
-                          else if (eco.name === 'Directories') ecoColor = 'bg-pink-500';
+                          else if (eco.name === 'Wikipedia') ecoColor = 'bg-gray-400 dark:bg-gray-300';
+                          else if (eco.name === 'Directories') ecoColor = 'bg-fuchsia-500';
                           else if (eco.name === 'Forums') ecoColor = 'bg-yellow-500';
                           
                           return (
-                            <div key={eco.name} className="bg-black/50 border border-white/5 rounded-lg p-4 flex flex-col items-center justify-center text-center">
-                               <div className="text-2xl font-bold text-white mb-1">{eco.percentage.toFixed(1)}%</div>
-                               <div className="flex items-center text-xs font-medium text-gray-400">
-                                 <div className={`w-2 h-2 rounded-full mr-1.5 ${ecoColor}`}></div>
+                            <div key={eco.name} className="bg-black/50 border border-white/5 rounded-xl p-5 flex flex-col items-center justify-center text-center shadow-sm dark:shadow-none hover:bg-white/10 transition-colors">
+                               <div className="text-3xl font-bold text-slate-800 dark:text-white mb-2">{eco.percentage.toFixed(1)}%</div>
+                               <div className="flex items-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">
+                                 <div className={`w-2.5 h-2.5 rounded-full mr-2 shadow-sm ${ecoColor}`}></div>
                                  {eco.name}
                                </div>
                             </div>
@@ -1625,7 +1781,150 @@ const App = () => {
               </div>
             )}
 
-            {/* 4. Feature Spotlight */}
+            {/* 4. Subreddit Suggester */}
+            {activeTab === 'subreddit_suggester' && (
+              <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2">
+                <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-6 shadow-xl">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-6 border-b border-slate-200 dark:border-white/10 pb-6">
+                    <div>
+                      <h3 className="text-xl font-semibold text-slate-900 dark:text-white flex items-center">
+                        <Icons.PenTool className="mr-2 text-fuchsia-600 dark:text-fuchsia-500" style={{ width: 20, height: 20 }}/>
+                        Subreddit Content Suggester
+                      </h3>
+                      <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">AI-generated, community-friendly content strategies based on your Universal Query Library, Feature Spotlight, and Competitors.</p>
+                    </div>
+                    <button onClick={handleSuggestContent} disabled={isSuggesting} className="bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-50 text-white px-6 py-2.5 rounded-lg font-medium transition-colors shadow-lg shadow-fuchsia-500/20 flex items-center">
+                      {isSuggesting ? <Icons.RefreshCw className="animate-spin mr-2" style={{ width: 16, height: 16 }} /> : <Icons.Zap className="mr-2" style={{ width: 16, height: 16 }} />}
+                      {isSuggesting ? 'Analyzing Ecosystem...' : 'Generate Strategies'}
+                    </button>
+                  </div>
+
+                  {suggestedContentList.length === 0 ? (
+                    <div className="text-center py-16 bg-slate-50 dark:bg-black/20 rounded-xl border border-slate-200 dark:border-white/5">
+                      <Icons.MessageSquare className="mx-auto text-fuchsia-500/50 mb-4" style={{width: 48, height: 48}} />
+                      <h3 className="text-lg font-medium text-slate-800 dark:text-white mb-2">No Strategies Generated</h3>
+                      <p className="text-slate-500 dark:text-gray-400 text-sm max-w-md mx-auto">Click the button above to let Eddy AI cross-analyze your queries, features, and competitors to draft genuine Reddit content.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {suggestedContentList.map((item, idx) => (
+                        <div key={idx} className="bg-white dark:bg-black/40 rounded-xl border border-slate-200 dark:border-white/5 p-6 shadow-sm flex flex-col h-full">
+                           <div className="flex justify-between items-start mb-4">
+                             <div className="flex items-center">
+                               <div className={`w-8 h-8 rounded-full flex items-center justify-center mr-3 border ${item.type === 'post' ? 'bg-emerald-100 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/20' : 'bg-blue-100 border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/20'}`}>
+                                  {item.type === 'post' ? <Icons.PenTool className="text-emerald-600 dark:text-emerald-400" style={{width: 14, height:14}}/> : <Icons.MessageSquare className="text-blue-600 dark:text-blue-400" style={{width: 14, height:14}}/>}
+                               </div>
+                               <div>
+                                 <div className="flex items-center gap-2">
+                                    <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${item.type === 'post' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'}`}>{item.type}</span>
+                                    <h4 className="font-bold text-slate-800 dark:text-white">{item.sub}</h4>
+                                 </div>
+                                 <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">Targeting Topic: "{item.queryContext}"</p>
+                               </div>
+                             </div>
+                             <div className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center shadow-sm ${item.score > 90 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-green-500/10 dark:text-green-400 dark:border-green-500/20' : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20'}`}>
+                               <Icons.CheckCircle className="mr-1.5" style={{width: 12, height:12}}/> {item.score}% Authentic
+                             </div>
+                           </div>
+
+                           {item.type === 'comment' && item.targetPostTitle && (
+                             <div className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-lg p-3 mb-4 flex items-start">
+                               <Icons.Target className="text-slate-400 dark:text-gray-500 mr-2 mt-0.5 flex-shrink-0" style={{width: 14, height: 14}}/>
+                               <div>
+                                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider block mb-0.5">Target Post Title</span>
+                                 <span className="text-sm font-medium text-slate-800 dark:text-gray-200">{item.targetPostTitle}</span>
+                               </div>
+                             </div>
+                           )}
+
+                           <div className="bg-slate-50 dark:bg-white/5 rounded-lg p-4 mb-4 border border-slate-200 dark:border-white/5 flex-grow shadow-inner relative">
+                             <div className="absolute top-0 right-0 transform translate-x-2 -translate-y-2 opacity-10"><Icons.MessageSquare style={{width: 40, height: 40}} className="text-slate-500"/></div>
+                             <p className="text-sm text-slate-700 dark:text-gray-300 italic leading-relaxed relative z-10 whitespace-pre-wrap">"{item.draft}"</p>
+                           </div>
+
+                           <div className="space-y-2">
+                             <div className="text-xs text-slate-600 dark:text-gray-400 bg-blue-50 dark:bg-blue-900/10 p-3 rounded-lg border border-blue-100 dark:border-blue-500/20">
+                               <span className="font-semibold text-blue-800 dark:text-blue-300 flex items-center mb-1"><Icons.Lightbulb className="mr-1.5" style={{width:12, height:12}}/> Strategic Analysis</span>
+                               {item.reason}
+                             </div>
+                             <div className="text-xs text-slate-600 dark:text-gray-400 bg-emerald-50 dark:bg-emerald-900/10 p-3 rounded-lg border border-emerald-100 dark:border-emerald-500/20">
+                               <span className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center mb-1"><Icons.Shield className="mr-1.5" style={{width:12, height:12}}/> Rule Adherence & Spam Check</span>
+                               {item.ruleAdherence}
+                             </div>
+                           </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 5. Competitor Analyzer */}
+            {activeTab === 'competitor_analyzer' && (
+              <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2">
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-6 border-b border-white/10 pb-6">
+                    <div>
+                      <h3 className="text-xl font-semibold text-white flex items-center">
+                        <Icons.Crosshair className="mr-2 text-rose-500" style={{ width: 20, height: 20 }}/>
+                        Competitor Mention Analyzer
+                      </h3>
+                      <p className="text-sm text-gray-400 mt-1">Track external Reddit threads mentioning competitors and draft interception replies.</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-black/30 border border-white/5 rounded-xl p-5 mb-8">
+                     <h4 className="text-sm font-semibold text-slate-800 dark:text-white mb-4">Target Competitors</h4>
+                     <div className="flex flex-wrap gap-2 mb-5">
+                        {competitorKeywords.map((kw, i) => (
+                           <div key={i} className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 px-4 py-2 rounded-full text-sm font-medium flex items-center shadow-sm">
+                              {kw} <button onClick={() => setCompetitorKeywords(competitorKeywords.filter(x => x !== kw))} className="ml-3 hover:text-rose-900 dark:hover:text-white transition-colors">&times;</button>
+                           </div>
+                        ))}
+                     </div>
+                     <div className="flex gap-3">
+                        <input type="text" value={newCompetitor} onChange={(e) => setNewCompetitor(e.target.value)} onKeyDown={(e) => {if(e.key==='Enter' && newCompetitor.trim()){ setCompetitorKeywords([...competitorKeywords, newCompetitor.trim()]); setNewCompetitor('');}}} placeholder="Add competitor brand or tool..." className="w-full sm:w-80 bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 shadow-inner" />
+                        <button onClick={() => {if(newCompetitor.trim()){ setCompetitorKeywords([...competitorKeywords, newCompetitor.trim()]); setNewCompetitor('');}}} className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 px-6 py-2.5 rounded-lg text-sm font-bold transition-colors border border-rose-200 dark:border-rose-500/30 whitespace-nowrap">Track Brand</button>
+                        <button onClick={handleScanCompetitors} disabled={isScanningCompetitors || competitorKeywords.length === 0} className="ml-auto bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-lg shadow-rose-500/20 flex items-center whitespace-nowrap">
+                          {isScanningCompetitors ? <Icons.RefreshCw className="animate-spin mr-2" style={{width:16,height:16}}/> : <Icons.Search className="mr-2" style={{width:16,height:16}}/>}
+                          {isScanningCompetitors ? 'Scanning Reddit...' : 'Scan For Mentions'}
+                        </button>
+                     </div>
+                  </div>
+
+                  {competitorPosts.length === 0 ? (
+                     <div className="text-center py-12 text-slate-500 dark:text-gray-500">Add competitors and click scan to find active community discussions.</div>
+                  ) : (
+                     <div className="space-y-6">
+                        {competitorPosts.map((post, idx) => (
+                           <div key={idx} className="bg-black/40 rounded-xl border border-white/5 p-6 shadow-sm dark:shadow-none flex flex-col md:flex-row gap-6">
+                              <div className="flex-1 space-y-4">
+                                 <div className="flex items-center justify-between">
+                                    <span className="text-xs font-bold text-[#ff4500] bg-[#ff4500]/10 px-2.5 py-1 rounded uppercase tracking-wider">{post.sub}</span>
+                                    <span className="text-xs font-medium text-slate-500 dark:text-gray-400">Mentioned: <strong className="text-rose-600 dark:text-rose-400">{post.competitor}</strong></span>
+                                 </div>
+                                 <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/5 rounded-lg p-4 shadow-sm">
+                                    <p className="text-sm text-slate-800 dark:text-gray-300 leading-relaxed">"{post.postText}"</p>
+                                 </div>
+                              </div>
+                              <div className="flex-1 space-y-3">
+                                 <h4 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center">
+                                    <Icons.Lightbulb className="mr-1.5" style={{width: 14, height:14}}/> Suggested Interception Reply
+                                 </h4>
+                                 <div className="bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 rounded-lg p-4 h-[calc(100%-2rem)] flex flex-col justify-center shadow-sm dark:shadow-none">
+                                    <p className="text-sm text-indigo-900 dark:text-indigo-100 italic leading-relaxed">"{post.suggestedReply}"</p>
+                                 </div>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 6. Feature Spotlight */}
             {activeTab === 'spotlight' && (
               <div className="space-y-6">
                 <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
@@ -1639,10 +1938,10 @@ const App = () => {
                     </div>
                     <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-2 shadow-inner h-[42px] animate-in fade-in slide-in-from-right-4 duration-300">
                        <span className="text-xs text-gray-400">From</span>
-                       <input type="date" value={spotlightCustomDates.from} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                       <input type="date" value={spotlightCustomDates.from} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                        <span className="text-gray-600">-</span>
                        <span className="text-xs text-gray-400">To</span>
-                       <input type="date" value={spotlightCustomDates.to} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                       <input type="date" value={spotlightCustomDates.to} onChange={(e) => setSpotlightCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                      </div>
                   </div>
                   
@@ -1654,20 +1953,22 @@ const App = () => {
                           const timeFilteredPosts = applyTimeFilter(profilePosts, spotlightTimeRange, spotlightCustomDates);
                           const topics = extractTopicsFromPosts(timeFilteredPosts);
                           return (
-                             <div key={profileName} className="bg-black/40 border border-white/5 rounded-xl p-6">
-                               <h4 className="text-lg font-medium text-white mb-4 flex items-center">
-                                 <Icons.User className="mr-2 text-purple-400" style={{ width: 16, height: 16 }}/>
-                                 u/{profileName} <span className="ml-3 text-xs font-normal text-gray-500 bg-white/5 px-2 py-1 rounded-full">{timeFilteredPosts.length} posts analyzed</span>
+                             <div key={profileName} className="bg-black/40 border border-white/5 rounded-xl p-6 shadow-sm dark:shadow-none">
+                               <h4 className="text-lg font-semibold text-slate-800 dark:text-white mb-4 flex items-center">
+                                 <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center mr-3">
+                                   <Icons.User className="text-indigo-600 dark:text-indigo-400" style={{ width: 16, height: 16 }}/>
+                                 </div>
+                                 u/{profileName} <span className="ml-3 text-xs font-medium text-slate-500 dark:text-gray-500 bg-slate-100 dark:bg-white/5 px-2.5 py-1 rounded-full border border-slate-200 dark:border-transparent">{timeFilteredPosts.length} posts analyzed</span>
                                </h4>
                                
                                {topics.length === 0 ? (
-                                 <p className="text-sm text-gray-500">Not enough technical text to extract meaningful features in this period.</p>
+                                 <p className="text-sm text-gray-500 bg-white/5 p-4 rounded-lg border border-white/5">Not enough technical text to extract meaningful features in this period.</p>
                                ) : (
-                                 <div className="flex flex-wrap gap-3 mt-4">
+                                 <div className="flex flex-wrap gap-3 mt-5">
                                    {topics.map(t => (
-                                     <div key={t.name} className="flex items-center bg-purple-500/10 border border-purple-500/20 rounded-lg px-4 py-2">
-                                        <span className="text-sm font-semibold text-purple-100">{t.name}</span>
-                                        <span className="ml-3 text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full">{t.count} mentions</span>
+                                     <div key={t.name} className="flex items-center bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 rounded-lg px-4 py-2 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors shadow-sm dark:shadow-none">
+                                        <span className="text-sm font-semibold text-indigo-900 dark:text-indigo-100">{t.name}</span>
+                                        <span className="ml-3 text-xs font-bold bg-white dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-transparent shadow-inner">{t.count}</span>
                                      </div>
                                    ))}
                                  </div>
@@ -1681,258 +1982,7 @@ const App = () => {
               </div>
             )}
 
-            {/* 6. Query Tester */}
-            {activeTab === 'query' && (
-              <div className="space-y-6">
-                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
-                  <h3 className="text-xl font-semibold text-white mb-2">LLM Semantic Tester</h3>
-                  <p className="text-gray-400 text-sm mb-6">Test explicit semantic overlap between a raw prompt and your indexed profile knowledge base.</p>
-                  
-                  <div className="flex flex-col sm:flex-row gap-4 mb-8">
-                    <div className="relative flex-1">
-                      <Icons.Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500" style={{ width: 18, height: 18 }} />
-                      <input type="text" value={queryInput} onChange={(e) => setQueryInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAnalyzeQuery()} className="w-full bg-black/50 border border-white/10 rounded-lg pl-12 pr-4 py-4 text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600" placeholder="e.g., 'How to optimize PostgreSQL indexes?'" />
-                    </div>
-                    
-                    <button onClick={handleAnalyzeQuery} disabled={results.isAnalyzing || !queryInput} className="bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white shadow-lg shadow-purple-500/25 border-0 disabled:opacity-50 px-8 py-4 rounded-lg font-medium transition-colors flex items-center justify-center min-w-[140px]">
-                      {results.isAnalyzing ? <Icons.RefreshCw className="animate-spin" style={{ width: 18, height: 18 }} /> : 'Run Tester'}
-                    </button>
-                  </div>
-
-                  {results.hasRun && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8 pt-8 border-t border-white/10">
-                      <div className="md:col-span-1 bg-gradient-to-br from-purple-900/40 to-black border border-purple-500/20 rounded-xl p-6 flex flex-col items-center justify-center text-center shadow-lg">
-                         <h4 className="text-sm font-semibold text-purple-400 uppercase tracking-wider mb-4">Est. Discoverability</h4>
-                         <div className="relative flex items-center justify-center">
-                           <svg className="w-32 h-32 transform -rotate-90">
-                             <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-gray-800" />
-                             <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" strokeDasharray="377" strokeDashoffset={377 - (377 * results.discoverabilityScore) / 100} className="text-purple-500 transition-all duration-1000 ease-out" />
-                           </svg>
-                           <div className="absolute text-3xl font-bold text-white">{results.discoverabilityScore}%</div>
-                         </div>
-                      </div>
-                      <div className="md:col-span-2 space-y-4">
-                        <div className="bg-white/5 border border-white/10 rounded-lg p-4 mb-4">
-                          <h4 className="text-xs text-purple-400 uppercase tracking-wider font-semibold mb-2 flex items-center">
-                            <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> 
-                            Attribution Analysis
-                          </h4>
-                          <div className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap break-words">
-                            {results.analysisText}
-                          </div>
-                        </div>
-                        
-                        <h4 className="text-sm font-medium text-gray-400 uppercase tracking-wider mt-4">Top Semantic Matches from Profile</h4>
-                        {results.matches.length === 0 ? (
-                          <div className="p-4 bg-black/30 rounded-lg border border-white/5 text-gray-500 text-sm">No strong semantic correlation found for this query in your profile history.</div>
-                        ) : (
-                          <div className="space-y-3">
-                            {results.matches.slice(0, 3).map((match, i) => (
-                              <div key={i} className="p-3 bg-white/5 rounded-lg border border-white/10">
-                                <div className="flex justify-between items-start mb-1">
-                                  <span className="text-sm font-medium text-white line-clamp-1">{match.post.title}</span>
-                                  <span className="text-xs text-green-400 font-bold ml-2">{(match.score * 100).toFixed(1)}% match</span>
-                                </div>
-                                <div className="text-xs text-gray-500 flex items-center">
-                                  <span className="uppercase text-[10px] bg-white/10 px-1.5 py-0.5 rounded mr-2">{match.post.type}</span> r/{match.post.subreddit}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 7. MCP Orchestration Engine */}
-            {activeTab === 'mcp_integration' && (
-              <div className="space-y-6 animate-in fade-in">
-                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
-                  <div className="flex items-center justify-between mb-6 border-b border-white/10 pb-4">
-                    <div>
-                      <h3 className="text-xl font-semibold text-white flex items-center">
-                        <Icons.Plug className="mr-2 text-purple-400" style={{ width: 22, height: 22 }}/> 
-                        AI Retrieval Intelligence & Orchestration
-                      </h3>
-                      <p className="text-sm text-gray-400 mt-2 max-w-3xl">
-                        This environment natively implements the Model Context Protocol (MCP). All AEO queries and Search engine retrievals are routed securely through modular tools instead of direct APIs. Connect to a remote WebSocket server to orchestrate local backend RAG flows, or rely on the internal simulated sandboxed adapters.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Server Configuration */}
-                    <div className="lg:col-span-1 space-y-4">
-                       <div className="bg-black/40 border border-white/5 rounded-xl p-5">
-                          <h4 className="text-sm font-medium text-white mb-4 flex items-center">
-                            <Icons.Server className="mr-2 text-gray-400" style={{ width: 16, height: 16 }} />
-                            MCP Connection Setup
-                          </h4>
-                          
-                          <div className="mb-4">
-                             <label className="block text-xs font-medium text-gray-500 mb-1">WebSocket Server URL</label>
-                             <input 
-                               type="text" 
-                               value={mcpUrl} 
-                               onChange={(e) => setMcpUrl(e.target.value)} 
-                               disabled={mcpStatus !== 'disconnected'}
-                               className="w-full bg-black/60 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors disabled:opacity-50"
-                             />
-                          </div>
-                          
-                          <div className="mb-5 flex items-center">
-                             <input 
-                               type="checkbox" 
-                               id="simMode" 
-                               checked={isSimulatedMcp} 
-                               onChange={(e) => setIsSimulatedMcp(e.target.checked)} 
-                               disabled={mcpStatus !== 'disconnected'}
-                               className="mr-2 cursor-pointer accent-purple-500"
-                             />
-                             <label htmlFor="simMode" className="text-xs text-gray-400 cursor-pointer">Use internal Sandboxed Tool Adapters (No backend required)</label>
-                          </div>
-
-                          {mcpStatus === 'disconnected' ? (
-                             <button onClick={connectMCP} className="w-full bg-purple-600 hover:bg-purple-500 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex justify-center items-center">
-                                Initialize MCP Bridge
-                             </button>
-                          ) : (
-                             <button onClick={disconnectMCP} className="w-full bg-red-500/20 text-red-400 hover:bg-red-500/30 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex justify-center items-center border border-red-500/30">
-                                Disconnect Session
-                             </button>
-                          )}
-                       </div>
-                       
-                       {/* Connection Status Indicator */}
-                       <div className="bg-black/40 border border-white/5 rounded-xl p-5 flex items-center justify-between">
-                          <span className="text-sm text-gray-400">Protocol Status</span>
-                          <span className="flex items-center text-sm font-semibold uppercase tracking-wider">
-                             <div className={`w-2.5 h-2.5 rounded-full mr-2 ${mcpStatus === 'connected' ? 'bg-green-500 animate-pulse' : mcpStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' : 'bg-red-500'}`}></div>
-                             <span className={mcpStatus === 'connected' ? 'text-green-400' : mcpStatus === 'connecting' ? 'text-yellow-400' : 'text-red-400'}>
-                               {mcpStatus}
-                             </span>
-                          </span>
-                       </div>
-
-                       {/* Reverse MCP Configuration */}
-                       <div className="bg-black/40 border border-purple-500/20 rounded-xl p-5 relative overflow-hidden">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl transform translate-x-1/2 -translate-y-1/2"></div>
-                          <h4 className="text-sm font-medium text-white mb-2 flex items-center">
-                            <Icons.Link className="mr-2 text-purple-400" style={{ width: 16, height: 16 }} />
-                            Reverse MCP Integration
-                          </h4>
-                          <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-                            Connect external AI clients (like Claude Desktop or Cursor) to this tracker. This configuration establishes a Server-Sent Events (SSE) stream allowing you to actively query SOV data from your local IDE.
-                          </p>
-                          <div className="bg-[#0a0a0a] border border-white/10 rounded p-3 relative group">
-                             <pre className="text-[10px] text-gray-300 font-mono overflow-x-auto">
-{`"mcpServers": {
-  "aeo-tracker-live": {
-    "command": "node",
-    "args": ["-y", "@aeo/tracker-mcp-server"],
-    "env": {
-      "TRACKER_API_KEY": "sk-your-key-here",
-      "WORKSPACE_URL": "http://localhost:8080/sse"
-    }
-  }
-}`}
-                             </pre>
-                          </div>
-                       </div>
-                    </div>
-
-                    {/* Interactive Tools & Terminal */}
-                    <div className="lg:col-span-2 space-y-4">
-                       
-                       {/* Retrieval Observability Visualizer */}
-                       <div className="bg-black/40 border border-white/5 rounded-xl p-5 overflow-hidden">
-                           <h4 className="text-sm font-medium text-white mb-3 flex items-center">
-                             <Icons.Activity className="mr-2 text-purple-400" style={{ width: 16, height: 16 }} />
-                             Retrieval Execution Trace
-                           </h4>
-                           <div className="flex items-center space-x-2 overflow-x-auto pb-2 custom-scrollbar">
-                             {executionTraces.length === 0 ? (
-                                <div className="text-xs text-gray-600 py-2">Awaiting query execution...</div>
-                             ) : (
-                               executionTraces.map((trace, idx) => (
-                                 <React.Fragment key={trace.id}>
-                                   <div className={`flex flex-col min-w-[120px] p-2.5 rounded-md border ${trace.status === 'success' ? 'bg-green-500/10 border-green-500/30 text-green-400' : trace.status === 'error' ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400'} transition-all`}>
-                                     <span className="text-[10px] uppercase font-bold tracking-widest opacity-70 mb-1">Step {idx + 1}</span>
-                                     <span className="text-xs font-mono font-medium truncate" title={trace.tool}>{trace.tool}</span>
-                                     <span className="text-[10px] mt-1 opacity-75">{trace.time > 0 ? `${trace.time}ms` : 'Executing...'}</span>
-                                   </div>
-                                   {idx < executionTraces.length - 1 && <div className="w-8 h-px bg-white/20"></div>}
-                                 </React.Fragment>
-                               ))
-                             )}
-                           </div>
-                       </div>
-
-                       {/* Console */}
-                       <div className="bg-black/60 border border-white/5 rounded-xl overflow-hidden flex flex-col h-[280px]">
-                          <div className="bg-white/5 border-b border-white/5 px-4 py-2 flex items-center justify-between">
-                            <span className="text-xs font-mono text-gray-400 flex items-center">
-                              <Icons.Terminal className="mr-2" style={{width: 14, height: 14}}/> mcp_orchestrator.log
-                            </span>
-                            <button onClick={() => setMcpLogs([])} className="text-xs text-gray-500 hover:text-white transition-colors">Clear</button>
-                          </div>
-                          
-                          <div className="flex-1 overflow-y-auto p-4 font-mono text-xs text-green-400 space-y-2">
-                             {mcpLogs.length === 0 ? (
-                               <span className="text-gray-600">Waiting for connection...</span>
-                             ) : (
-                               mcpLogs.map((log, i) => (
-                                  <div key={i} className={log.includes('Error') || log.includes('Failed') ? 'text-red-400' : log.includes('->') ? 'text-blue-400' : log.includes('<-') ? 'text-purple-400' : ''}>
-                                    {log}
-                                  </div>
-                               ))
-                             )}
-                          </div>
-                       </div>
-
-                       {/* Interactive Tool Runner */}
-                       {mcpStatus === 'connected' && mcpTools.length > 0 && (
-                          <div className="bg-black/40 border border-white/5 rounded-xl p-5 animate-in slide-in-from-bottom-2">
-                             <h4 className="text-sm font-medium text-white mb-3 flex items-center">
-                               <Icons.Layers className="mr-2 text-purple-400" style={{ width: 16, height: 16 }} />
-                               Discovered MCP Capabilities
-                             </h4>
-                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                               {mcpTools.map(tool => (
-                                 <div key={tool.name} className="bg-white/5 border border-white/10 rounded-lg p-3 transition-colors group flex flex-col">
-                                    <div className="flex justify-between items-start mb-1">
-                                      <span className="font-mono text-sm font-semibold text-blue-300">{tool.name}</span>
-                                      <button onClick={(e) => { e.stopPropagation(); runMCPTool(tool.name); }} className="text-gray-500 hover:text-green-400 transition-all p-1 bg-white/5 rounded" title="Execute Tool">
-                                        <Icons.Play style={{width:14, height:14}}/>
-                                      </button>
-                                    </div>
-                                    <p className="text-xs text-gray-400 line-clamp-1 mb-2">{tool.description}</p>
-                                    <div className="text-[10px] text-gray-500 font-mono bg-black/50 px-2 py-1 rounded inline-block mb-3 overflow-hidden text-ellipsis whitespace-nowrap w-full">
-                                      {tool.inputSchema ? JSON.stringify(tool.inputSchema) : "No arguments required"}
-                                    </div>
-                                    <input 
-                                      type="text" 
-                                      placeholder='JSON Arguments e.g. {"query": "test"}'
-                                      value={toolArgs[tool.name] || ''}
-                                      onChange={(e) => setToolArgs(prev => ({...prev, [tool.name]: e.target.value}))}
-                                      className="w-full bg-black/50 border border-white/10 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-mono mt-auto"
-                                    />
-                                 </div>
-                               ))}
-                             </div>
-                          </div>
-                       )}
-
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 8. Platform Analytics */}
+            {/* 7. Platform Analytics */}
             {activeTab === 'analytics' && (
               <div className="space-y-6">
                 <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
@@ -1950,23 +2000,23 @@ const App = () => {
                          {citationTimeRange === 'custom' && (
                            <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-3 shadow-inner h-[42px] animate-in fade-in slide-in-from-right-4 duration-300">
                              <span className="text-xs text-gray-400">From</span>
-                             <input type="date" value={citationCustomDates.from} onChange={(e) => setCitationCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                             <input type="date" value={citationCustomDates.from} onChange={(e) => setCitationCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                              <span className="text-gray-600">-</span>
                              <span className="text-xs text-gray-400">To</span>
-                             <input type="date" value={citationCustomDates.to} onChange={(e) => setCitationCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                             <input type="date" value={citationCustomDates.to} onChange={(e) => setCitationCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-sm text-white focus:outline-none" style={{ colorScheme: theme }} />
                            </div>
                          )}
-                         <select value={citationTimeRange} onChange={(e) => setCitationTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 shadow-inner h-[42px]">
+                         <select value={citationTimeRange} onChange={(e) => setCitationTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 shadow-inner h-[42px]">
                            <option value="7">Last 7 Days</option><option value="30">Last 30 Days</option><option value="90">Last 90 Days</option><option value="custom">Custom Range...</option><option value="all">All Time</option>
                          </select>
                        </div>
 
-                       <select value={citationContentType} onChange={(e) => setCitationContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 shadow-inner h-[42px]">
+                       <select value={citationContentType} onChange={(e) => setCitationContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 shadow-inner h-[42px]">
                          <option value="all">Compare All Content</option><option value="post">Posts Only</option><option value="comment">Comments Only</option>
                        </select>
 
                        {(citationContentType === 'post' || citationContentType === 'comment') && (
-                         <select value={selectedCitationId} onChange={(e) => setSelectedCitationId(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 max-w-full sm:max-w-[250px] truncate shadow-inner h-[42px]">
+                         <select value={selectedCitationId} onChange={(e) => setSelectedCitationId(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 max-w-full sm:max-w-[250px] truncate shadow-inner h-[42px]">
                            <option value="all">All {citationContentType === 'post' ? 'Posts' : 'Comments'} ({availableCitationItems.length})</option>
                            {availableCitationItems.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
                          </select>
@@ -2005,7 +2055,309 @@ const App = () => {
               </div>
             )}
 
-            {/* 9. Indexed Posts */}
+            {/* 8. Query Tester */}
+            {activeTab === 'query' && (
+              <div className="space-y-6">
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
+                  
+                  {/* Mode Toggle */}
+                  <div className="flex border-b border-slate-200 dark:border-white/10 mb-6 bg-slate-50 dark:bg-black/40 rounded-t-xl">
+                    <button onClick={() => setQueryTesterMode('semantic')} className={`flex-1 py-4 text-sm font-bold transition-colors ${queryTesterMode === 'semantic' ? 'border-b-2 border-indigo-500 text-indigo-600 dark:text-white' : 'text-slate-500 dark:text-gray-500 hover:text-slate-800 dark:hover:text-gray-300'}`}>Semantic Visibility Tester</button>
+                    <button onClick={() => setQueryTesterMode('rater')} className={`flex-1 py-4 text-sm font-bold transition-colors ${queryTesterMode === 'rater' ? 'border-b-2 border-fuchsia-500 text-fuchsia-600 dark:text-white' : 'text-slate-500 dark:text-gray-500 hover:text-slate-800 dark:hover:text-gray-300'}`}>Subreddit Content Rater</button>
+                  </div>
+
+                  {queryTesterMode === 'semantic' ? (
+                    <div className="animate-in fade-in">
+                      <p className="text-slate-500 dark:text-gray-400 text-sm mb-6">Test explicit semantic overlap between a raw prompt and your indexed profile knowledge base.</p>
+                      <div className="flex flex-col sm:flex-row gap-4 mb-8">
+                        <div className="relative flex-1">
+                          <Icons.Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 dark:text-gray-500" style={{ width: 18, height: 18 }} />
+                          <input type="text" value={queryInput} onChange={(e) => setQueryInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAnalyzeQuery()} className="w-full bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/10 rounded-lg pl-12 pr-4 py-4 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors placeholder:text-slate-400 dark:placeholder:text-gray-600 shadow-inner" placeholder="e.g., 'How to optimize PostgreSQL indexes?'" />
+                        </div>
+                        
+                        <button onClick={handleAnalyzeQuery} disabled={results.isAnalyzing || !queryInput} className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-8 py-4 rounded-lg font-bold transition-colors flex items-center justify-center min-w-[140px] shadow-lg shadow-indigo-500/25">
+                          {results.isAnalyzing ? <Icons.RefreshCw className="animate-spin" style={{ width: 18, height: 18 }} /> : 'Run Tester'}
+                        </button>
+                      </div>
+
+                      {results.hasRun && (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8 pt-8 border-t border-slate-200 dark:border-white/10">
+                          <div className="md:col-span-1 bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-900/40 dark:to-black border border-indigo-100 dark:border-indigo-500/20 rounded-xl p-6 flex flex-col items-center justify-center text-center shadow-sm dark:shadow-lg">
+                             <h4 className="text-sm font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-4">Est. Discoverability</h4>
+                             <div className="relative flex items-center justify-center">
+                               <svg className="w-32 h-32 transform -rotate-90">
+                                 <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-slate-200 dark:text-gray-800" />
+                                 <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" strokeDasharray="377" strokeDashoffset={377 - (377 * results.discoverabilityScore) / 100} className="text-indigo-500 transition-all duration-1000 ease-out" />
+                               </svg>
+                               <div className="absolute text-3xl font-black text-slate-800 dark:text-white">{results.discoverabilityScore}%</div>
+                             </div>
+                          </div>
+                          <div className="md:col-span-2 space-y-4">
+                            <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-lg p-5 mb-4 shadow-sm dark:shadow-none">
+                              <h4 className="text-xs text-indigo-600 dark:text-indigo-400 uppercase tracking-wider font-bold mb-3 flex items-center">
+                                <Icons.Target className="mr-1.5" style={{width: 14, height: 14}}/> Attribution Analysis
+                              </h4>
+                              <p className="text-sm text-slate-700 dark:text-gray-300 italic leading-relaxed">{results.analysisText}</p>
+                            </div>
+                            
+                            <h4 className="text-sm font-semibold text-slate-500 dark:text-gray-400 uppercase tracking-wider mt-5 mb-3">Top Semantic Matches from Profile</h4>
+                            {results.matches.length === 0 ? (
+                              <div className="p-4 bg-slate-50 dark:bg-black/30 rounded-lg border border-slate-200 dark:border-white/5 text-slate-500 dark:text-gray-500 text-sm shadow-inner">No strong semantic correlation found for this query in your profile history.</div>
+                            ) : (
+                              <div className="space-y-3">
+                                {results.matches.slice(0, 3).map((match, i) => (
+                                  <div key={i} className="p-4 bg-white dark:bg-white/5 rounded-lg border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none">
+                                    <div className="flex justify-between items-start mb-2">
+                                      <span className="text-sm font-semibold text-slate-800 dark:text-white line-clamp-1">{match.post.title}</span>
+                                      <span className="text-xs text-emerald-600 dark:text-green-400 font-black bg-emerald-50 dark:bg-green-500/10 px-2 py-0.5 rounded ml-2 border border-emerald-100 dark:border-transparent whitespace-nowrap">{(match.score * 100).toFixed(1)}% match</span>
+                                    </div>
+                                    <div className="text-xs text-slate-500 dark:text-gray-500 flex items-center font-medium">
+                                      <span className="uppercase text-[10px] bg-slate-100 dark:bg-white/10 px-1.5 py-0.5 rounded mr-2">{match.post.type}</span> r/{match.post.subreddit}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="animate-in fade-in">
+                      <p className="text-slate-500 dark:text-gray-400 text-sm mb-6">Paste your drafted Reddit post or comment here. The AI will evaluate its authenticity and flag any promotional spam triggers before you publish.</p>
+                      
+                      <textarea 
+                         value={draftContent} 
+                         onChange={(e) => setDraftContent(e.target.value)} 
+                         className="w-full h-40 bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-fuchsia-500 transition-colors placeholder:text-slate-400 dark:placeholder:text-gray-600 shadow-inner resize-none mb-4" 
+                         placeholder="I completely agree with the OP. When we were evaluating tools..."
+                      ></textarea>
+
+                      <div className="flex justify-end mb-8">
+                         <button onClick={handleRateContent} disabled={raterResults?.isAnalyzing || !draftContent.trim()} className="bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold transition-colors flex items-center shadow-lg shadow-fuchsia-500/25">
+                            {raterResults?.isAnalyzing ? <Icons.RefreshCw className="animate-spin mr-2" style={{ width: 18, height: 18 }} /> : <Icons.Activity className="mr-2" style={{ width: 18, height: 18 }} />}
+                            Analyze Authenticity
+                         </button>
+                      </div>
+
+                      {raterResults && !raterResults.isAnalyzing && (
+                         <div className="bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/5 rounded-xl p-6 animate-in slide-in-from-bottom-2 shadow-inner">
+                            <div className="flex flex-col md:flex-row gap-6 items-center">
+                               <div className="flex flex-col items-center justify-center">
+                                  <div className="relative flex items-center justify-center mb-2">
+                                     <svg className="w-24 h-24 transform -rotate-90">
+                                        <circle cx="48" cy="48" r="44" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-slate-200 dark:text-gray-800" />
+                                        <circle cx="48" cy="48" r="44" stroke="currentColor" strokeWidth="8" fill="transparent" strokeDasharray="276" strokeDashoffset={276 - (276 * raterResults.score) / 100} className={`${raterResults.score > 80 ? 'text-emerald-500' : raterResults.score > 50 ? 'text-yellow-500' : 'text-red-500'} transition-all duration-1000 ease-out`} />
+                                     </svg>
+                                     <div className={`absolute text-2xl font-black ${raterResults.score > 80 ? 'text-emerald-600 dark:text-emerald-400' : raterResults.score > 50 ? 'text-amber-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'}`}>{raterResults.score}</div>
+                                  </div>
+                                  <span className="text-xs font-bold text-slate-500 dark:text-gray-500 uppercase tracking-wider">Authenticity</span>
+                               </div>
+                               
+                               <div className="flex-1 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-lg p-5 shadow-sm dark:shadow-none w-full">
+                                  <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-2 flex items-center">
+                                     <Icons.Lightbulb className="mr-2 text-amber-500 dark:text-yellow-400" style={{width: 16, height: 16}} /> Analysis & Critique
+                                  </h4>
+                                  <p className="text-sm text-slate-600 dark:text-gray-300 leading-relaxed">
+                                     {raterResults.critique}
+                                  </p>
+                               </div>
+                            </div>
+                         </div>
+                      )}
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            )}
+
+            {/* 9. MCP Orchestration Engine */}
+            {activeTab === 'mcp_integration' && (
+              <div className="space-y-6 animate-in fade-in">
+                <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
+                  <div className="flex items-center justify-between mb-6 border-b border-white/10 pb-4">
+                    <div>
+                      <h3 className="text-xl font-semibold text-white flex items-center">
+                        <Icons.Plug className="mr-2 text-indigo-500" style={{ width: 22, height: 22 }}/> 
+                        AI Retrieval Intelligence & Orchestration
+                      </h3>
+                      <p className="text-sm text-gray-400 mt-2 max-w-3xl">
+                        This environment natively implements the Model Context Protocol (MCP). All AEO queries and Search engine retrievals are routed securely through modular tools instead of direct APIs. Connect to a remote WebSocket server to orchestrate local backend RAG flows, or rely on the internal simulated sandboxed adapters.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Server Configuration */}
+                    <div className="lg:col-span-1 space-y-4">
+                       <div className="bg-black/40 border border-white/5 rounded-xl p-5 shadow-sm dark:shadow-none">
+                          <h4 className="text-sm font-medium text-slate-800 dark:text-white mb-4 flex items-center">
+                            <Icons.Server className="mr-2 text-slate-400 dark:text-gray-400" style={{ width: 16, height: 16 }} />
+                            MCP Connection Setup
+                          </h4>
+                          
+                          <div className="mb-4">
+                             <label className="block text-xs font-medium text-slate-500 dark:text-gray-500 mb-1">WebSocket Server URL</label>
+                             <input 
+                               type="text" 
+                               value={mcpUrl} 
+                               onChange={(e) => setMcpUrl(e.target.value)} 
+                               disabled={mcpStatus !== 'disconnected'}
+                               className="w-full bg-slate-50 dark:bg-black/60 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors disabled:opacity-50 shadow-inner"
+                             />
+                          </div>
+                          
+                          <div className="mb-5 flex items-center">
+                             <input 
+                               type="checkbox" 
+                               id="simMode" 
+                               checked={isSimulatedMcp} 
+                               onChange={(e) => setIsSimulatedMcp(e.target.checked)} 
+                               disabled={mcpStatus !== 'disconnected'}
+                               className="mr-2 cursor-pointer accent-indigo-500"
+                             />
+                             <label htmlFor="simMode" className="text-xs text-slate-600 dark:text-gray-400 cursor-pointer font-medium">Use internal Sandboxed Adapters</label>
+                          </div>
+
+                          {mcpStatus === 'disconnected' ? (
+                             <button onClick={connectMCP} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-lg text-sm font-bold transition-colors flex justify-center items-center shadow-md">
+                                Initialize MCP Bridge
+                             </button>
+                          ) : (
+                             <button onClick={disconnectMCP} className="w-full bg-red-50 dark:bg-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/30 px-4 py-2.5 rounded-lg text-sm font-bold transition-colors flex justify-center items-center border border-red-200 dark:border-red-500/30">
+                                Disconnect Session
+                             </button>
+                          )}
+                       </div>
+                       
+                       {/* Connection Status Indicator */}
+                       <div className="bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/5 rounded-xl p-5 flex items-center justify-between shadow-sm dark:shadow-none">
+                          <span className="text-sm font-medium text-slate-500 dark:text-gray-400">Protocol Status</span>
+                          <span className="flex items-center text-sm font-bold uppercase tracking-wider">
+                             <div className={`w-2.5 h-2.5 rounded-full mr-2 shadow-sm ${mcpStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : mcpStatus === 'connecting' ? 'bg-amber-500 animate-pulse' : 'bg-red-500'}`}></div>
+                             <span className={mcpStatus === 'connected' ? 'text-emerald-600 dark:text-emerald-400' : mcpStatus === 'connecting' ? 'text-amber-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'}>
+                               {mcpStatus}
+                             </span>
+                          </span>
+                       </div>
+
+                       {/* Reverse MCP Configuration */}
+                       <div className="bg-indigo-50 dark:bg-black/40 border border-indigo-200 dark:border-indigo-500/20 rounded-xl p-5 relative overflow-hidden shadow-sm dark:shadow-none">
+                          <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl transform translate-x-1/2 -translate-y-1/2"></div>
+                          <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-2 flex items-center">
+                            <Icons.Link className="mr-2 text-indigo-600 dark:text-indigo-400" style={{ width: 16, height: 16 }} />
+                            Reverse MCP Integration
+                          </h4>
+                          <p className="text-xs text-slate-600 dark:text-gray-400 mb-4 leading-relaxed font-medium">
+                            Connect external AI clients (like Claude Desktop or Cursor) to this tracker.
+                          </p>
+                          <div className="bg-white dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 rounded-lg p-3 relative group shadow-inner">
+                             <pre className="text-[10px] text-slate-700 dark:text-gray-300 font-mono overflow-x-auto">
+{`"mcpServers": {
+  "aeo-tracker-live": {
+    "command": "node",
+    "args": ["-y", "@aeo/tracker-mcp-server"],
+    "env": {
+      "TRACKER_API_KEY": "sk-your-key-here",
+      "WORKSPACE_URL": "http://localhost:8080/sse"
+    }
+  }
+}`}
+                             </pre>
+                          </div>
+                       </div>
+                    </div>
+
+                    {/* Interactive Tools & Terminal */}
+                    <div className="lg:col-span-2 space-y-4">
+                       
+                       {/* Retrieval Observability Visualizer */}
+                       <div className="bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/5 rounded-xl p-5 overflow-hidden shadow-sm dark:shadow-none">
+                           <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-3 flex items-center">
+                             <Icons.Activity className="mr-2 text-indigo-600 dark:text-indigo-400" style={{ width: 16, height: 16 }} />
+                             Retrieval Execution Trace
+                           </h4>
+                           <div className="flex items-center space-x-2 overflow-x-auto pb-2 custom-scrollbar">
+                             {executionTraces.length === 0 ? (
+                                <div className="text-xs font-medium text-slate-400 dark:text-gray-600 py-2">Awaiting query execution...</div>
+                             ) : (
+                               executionTraces.map((trace, idx) => (
+                                 <React.Fragment key={trace.id}>
+                                   <div className={`flex flex-col min-w-[120px] p-3 rounded-lg border shadow-sm ${trace.status === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-green-500/10 dark:border-green-500/30 dark:text-green-400' : trace.status === 'error' ? 'bg-red-50 border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-400' : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-yellow-500/10 dark:border-yellow-500/30 dark:text-yellow-400'} transition-all`}>
+                                     <span className="text-[10px] uppercase font-black tracking-widest opacity-60 mb-1">Step {idx + 1}</span>
+                                     <span className="text-xs font-mono font-bold truncate" title={trace.tool}>{trace.tool}</span>
+                                     <span className="text-[10px] font-medium mt-1 opacity-75">{trace.time > 0 ? `${trace.time}ms` : 'Executing...'}</span>
+                                   </div>
+                                   {idx < executionTraces.length - 1 && <div className="w-8 h-px bg-slate-300 dark:bg-white/20"></div>}
+                                 </React.Fragment>
+                               ))
+                             )}
+                           </div>
+                       </div>
+
+                       {/* Console */}
+                       <div className="bg-slate-900 dark:bg-black/60 border border-slate-700 dark:border-white/5 rounded-xl overflow-hidden flex flex-col h-[280px] shadow-inner">
+                          <div className="bg-slate-800 dark:bg-white/5 border-b border-slate-700 dark:border-white/5 px-4 py-3 flex items-center justify-between">
+                            <span className="text-xs font-mono font-medium text-slate-300 dark:text-gray-400 flex items-center">
+                              <Icons.Terminal className="mr-2" style={{width: 14, height: 14}}/> mcp_orchestrator.log
+                            </span>
+                            <button onClick={() => setMcpLogs([])} className="text-xs font-medium text-slate-400 hover:text-white transition-colors">Clear</button>
+                          </div>
+                          
+                          <div className="flex-1 overflow-y-auto p-4 font-mono text-xs text-emerald-400 space-y-2">
+                             {mcpLogs.length === 0 ? (
+                               <span className="text-slate-500 dark:text-gray-600">Waiting for connection...</span>
+                             ) : (
+                               mcpLogs.map((log, i) => (
+                                  <div key={i} className={log.includes('Error') || log.includes('Failed') ? 'text-red-400' : log.includes('->') ? 'text-blue-400' : log.includes('<-') ? 'text-indigo-400' : ''}>
+                                    {log}
+                                  </div>
+                               ))
+                             )}
+                          </div>
+                       </div>
+
+                       {/* Interactive Tool Runner */}
+                       {mcpStatus === 'connected' && mcpTools.length > 0 && (
+                          <div className="bg-black/40 border border-white/5 rounded-xl p-5 animate-in slide-in-from-bottom-2">
+                             <h4 className="text-sm font-medium text-white mb-3 flex items-center">
+                               <Icons.Layers className="mr-2 text-indigo-400" style={{ width: 16, height: 16 }} />
+                               Discovered MCP Capabilities
+                             </h4>
+                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                               {mcpTools.map(tool => (
+                                 <div key={tool.name} className="bg-white/5 border border-white/10 rounded-lg p-3 transition-colors group flex flex-col">
+                                    <div className="flex justify-between items-start mb-1">
+                                      <span className="font-mono text-sm font-semibold text-blue-300">{tool.name}</span>
+                                      <button onClick={(e) => { e.stopPropagation(); runMCPTool(tool.name); }} className="text-gray-500 hover:text-green-400 transition-all p-1 bg-white/5 rounded" title="Execute Tool">
+                                        <Icons.Play style={{width:14, height:14}}/>
+                                      </button>
+                                    </div>
+                                    <p className="text-xs text-gray-400 line-clamp-1 mb-2">{tool.description}</p>
+                                    <div className="text-[10px] text-gray-500 font-mono bg-black/50 px-2 py-1 rounded inline-block mb-3 overflow-hidden text-ellipsis whitespace-nowrap w-full">
+                                      {tool.inputSchema ? JSON.stringify(tool.inputSchema) : "No arguments required"}
+                                    </div>
+                                    <input 
+                                      type="text" 
+                                      placeholder='JSON Arguments e.g. {"query": "test"}'
+                                      value={toolArgs[tool.name] || ''}
+                                      onChange={(e) => setToolArgs(prev => ({...prev, [tool.name]: e.target.value}))}
+                                      className="w-full bg-black/50 border border-white/10 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono mt-auto"
+                                    />
+                                 </div>
+                               ))}
+                             </div>
+                          </div>
+                       )}
+
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 10. Indexed Posts */}
             {activeTab === 'posts' && (
               <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
@@ -2016,18 +2368,18 @@ const App = () => {
                   <div className="flex flex-wrap items-center gap-3">
                     {postsTimeRange === 'custom' && (
                        <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-lg px-3 shadow-inner h-9 animate-in fade-in slide-in-from-right-4 duration-300">
-                         <input type="date" value={postsCustomDates.from} onChange={(e) => setPostsCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                         <input type="date" value={postsCustomDates.from} onChange={(e) => setPostsCustomDates(prev => ({...prev, from: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: 'dark' }} />
                          <span className="text-gray-600">-</span>
-                         <input type="date" value={postsCustomDates.to} onChange={(e) => setPostsCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none focus:border-purple-500" style={{ colorScheme: 'dark' }} />
+                         <input type="date" value={postsCustomDates.to} onChange={(e) => setPostsCustomDates(prev => ({...prev, to: e.target.value}))} className="bg-transparent text-xs text-white focus:outline-none" style={{ colorScheme: 'dark' }} />
                        </div>
                      )}
-                    <select value={postsTimeRange} onChange={(e) => setPostsTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-purple-500 shadow-inner h-9">
+                    <select value={postsTimeRange} onChange={(e) => setPostsTimeRange(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner h-9">
                        <option value="all">All Time</option><option value="7">Last 7 Days</option><option value="30">Last 30 Days</option><option value="custom">Custom Range...</option>
                      </select>
-                     <select value={postsContentType} onChange={(e) => setPostsContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-purple-500 shadow-inner h-9">
+                     <select value={postsContentType} onChange={(e) => setPostsContentType(e.target.value)} className="bg-black/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-indigo-500 shadow-inner h-9">
                        <option value="all">All Content</option><option value="post">Posts Only</option><option value="comment">Comments Only</option>
                      </select>
-                    <button onClick={() => fetchRedditData(true)} className="text-purple-400 hover:text-purple-300 flex items-center text-sm bg-purple-500/10 px-3 py-1.5 rounded-lg transition-colors font-medium h-9">
+                    <button onClick={() => fetchRedditData(true)} className="text-indigo-400 hover:text-indigo-300 flex items-center text-sm bg-indigo-500/10 px-3 py-1.5 rounded-lg transition-colors font-medium h-9">
                       <Icons.RefreshCw style={{ width: 14, height: 14 }} className={`mr-2 ${loading ? 'animate-spin' : ''}`} /> Sync
                     </button>
                   </div>
@@ -2039,19 +2391,19 @@ const App = () => {
                     const analysisText = `Scored ${llmVisibility}% driven by ${post.score} upvotes and its text length of ${(post.selftext || "").length} characters. ${post.type === 'comment' ? 'Comments carry slightly lower baseline weight than root posts.' : 'Root posts establish core context.'}`;
                     return (
                     <div key={post.id} className="p-4 bg-black/40 rounded-lg border border-white/5 flex flex-col sm:flex-row justify-between sm:items-center gap-4 hover:bg-white/5 transition-colors relative overflow-hidden">
-                      <div className={`absolute left-0 top-0 bottom-0 w-1 ${llmVisibility > 60 ? 'bg-green-500' : llmVisibility > 30 ? 'bg-yellow-500' : 'bg-gray-600'}`}></div>
+                      <div className={`absolute left-0 top-0 bottom-0 w-1 ${llmVisibility > 60 ? 'bg-emerald-500' : llmVisibility > 30 ? 'bg-yellow-500' : 'bg-gray-600'}`}></div>
                       <div className="flex-1 min-w-0 pl-2">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${post.type === 'comment' ? 'bg-purple-500/20 text-purple-300' : 'bg-fuchsia-500/20 text-fuchsia-300'}`}>{post.type}</span>
+                          <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${post.type === 'comment' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-blue-500/20 text-blue-300'}`}>{post.type}</span>
                           <h4 className="text-white font-medium truncate">{post.title}</h4>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 mb-2">
                           <span className="bg-white/10 px-2 py-0.5 rounded text-gray-300">r/{post.subreddit}</span>
-                          <span className="flex items-center"><Icons.TrendingUp style={{ width: 12, height: 12 }} className="mr-1 text-green-400"/> {post.score}</span>
+                          <span className="flex items-center"><Icons.TrendingUp style={{ width: 12, height: 12 }} className="mr-1 text-emerald-400"/> {post.score}</span>
                           {post.type === 'post' && <span className="flex items-center"><Icons.MessageSquare style={{ width: 12, height: 12 }} className="mr-1 text-gray-400"/> {post.num_comments}</span>}
-                          <span className="flex items-center"><Icons.Eye style={{ width: 12, height: 12 }} className="mr-1 text-purple-400"/> {post.views?.toLocaleString()}</span>
+                          <span className="flex items-center"><Icons.Eye style={{ width: 12, height: 12 }} className="mr-1 text-blue-400"/> {post.views?.toLocaleString()}</span>
                         </div>
-                        <div className="text-[11px] text-purple-300/80 bg-purple-500/10 px-3 py-1.5 rounded inline-block border border-purple-500/20">
+                        <div className="text-[11px] text-indigo-300/80 bg-indigo-500/10 px-3 py-1.5 rounded inline-block border border-indigo-500/20">
                           <span className="font-semibold">Attribution Analysis:</span> {analysisText}
                         </div>
                       </div>
@@ -2060,7 +2412,7 @@ const App = () => {
                           <div className="text-xs text-gray-400 uppercase tracking-wider mb-0.5">LLM Visibility</div>
                           <div className="flex items-center justify-end">
                             <span className="text-sm font-bold text-white mr-2">{llmVisibility}%</span>
-                            <div className="w-16 bg-black rounded-full h-1.5"><div className="bg-purple-500 h-1.5 rounded-full" style={{ width: `${llmVisibility}%` }}></div></div>
+                            <div className="w-16 bg-black rounded-full h-1.5"><div className="bg-indigo-500 h-1.5 rounded-full" style={{ width: `${llmVisibility}%` }}></div></div>
                           </div>
                         </div>
                         <a href={post.url} target="_blank" rel="noreferrer" className="text-gray-400 hover:text-white p-2 bg-white/5 rounded-md transition-colors"><Icons.ExternalLink style={{ width: 16, height: 16 }} /></a>
@@ -2073,7 +2425,7 @@ const App = () => {
               </div>
             )}
 
-            {/* 10. Settings */}
+            {/* 11. Settings */}
             {activeTab === 'settings' && (
               <div className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-xl">
                 <h3 className="text-xl font-semibold text-white mb-6">Architecture & Settings</h3>
@@ -2084,39 +2436,39 @@ const App = () => {
                     <h4 className="text-md font-medium text-white mb-4">Tracked Profiles</h4>
                     <div className="flex flex-wrap gap-2 mb-5">
                       {profiles.map(p => (
-                        <div key={p} onClick={() => setUsername(p)} className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm cursor-pointer border transition-colors ${username === p ? 'bg-purple-500/20 border-purple-500/50 text-purple-300' : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'}`}>
+                        <div key={p} onClick={() => setUsername(p)} className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm cursor-pointer border transition-colors ${username === p ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300' : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'}`}>
                           <Icons.User style={{ width: 14, height: 14 }} /> {p}
                           {profiles.length > 1 && <button onClick={(e) => { e.stopPropagation(); const newProfiles = profiles.filter(x => x !== p); setProfiles(newProfiles); if (username === p) setUsername(newProfiles[0]); }} className="ml-2 hover:text-red-400 text-gray-500 transition-colors">&times;</button>}
                         </div>
                       ))}
                     </div>
                     <div className="flex gap-3">
-                      <input type="text" value={newProfileInput} onChange={(e) => setNewProfileInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddProfile()} placeholder="Add a Reddit username..." className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors" />
-                      <button onClick={handleAddProfile} disabled={!newProfileInput.trim()} className="bg-purple-500/20 text-purple-400 px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-purple-500/30 transition-colors disabled:opacity-50">Add Profile</button>
+                      <input type="text" value={newProfileInput} onChange={(e) => setNewProfileInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddProfile()} placeholder="Add a Reddit username..." className="flex-1 bg-black/50 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors" />
+                      <button onClick={handleAddProfile} disabled={!newProfileInput.trim()} className="bg-indigo-500/20 text-indigo-400 px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-500/30 transition-colors disabled:opacity-50">Add Profile</button>
                     </div>
                   </div>
 
                   <div className="p-5 border border-white/10 rounded-lg bg-black/30">
                     <h4 className="text-md font-medium text-white mb-4">Data Ingestion Settings</h4>
                     <label className="block text-sm font-medium text-gray-400 mb-2">Live API Provider</label>
-                    <select value={dataSource} onChange={(e) => { setDataSource(e.target.value); setError(null); }} className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition-colors mb-4">
+                    <select value={dataSource} onChange={(e) => { setDataSource(e.target.value); setError(null); }} className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-indigo-500 transition-colors mb-4">
                       <option value="manual">Manual Raw JSON (100% Reliable Bypass)</option><option value="reddit">Reddit (via Proxy - May get Rate Limited)</option><option value="hackernews">Hacker News (Native CORS)</option>
                     </select>
 
                     {dataSource === 'manual' && (
                       <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                        <label className="block text-sm font-medium text-purple-400 mb-2">Bypass Reddit Proxy Blocks</label>
-                        <div className="bg-purple-500/10 border border-purple-500/20 rounded-lg p-4 mb-4 text-sm text-gray-300">
+                        <label className="block text-sm font-medium text-indigo-400 mb-2">Bypass Reddit Proxy Blocks</label>
+                        <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-lg p-4 mb-4 text-sm text-gray-300">
                           <p className="mb-2">1. Open a new tab and go to exactly this URL:</p>
-                          <a href={`https://www.reddit.com/user/${username}/overview.json`} target="_blank" rel="noreferrer" className="text-purple-400 font-mono bg-black/50 px-2 py-1 rounded inline-block hover:underline break-all">https://www.reddit.com/user/{username}/overview.json</a>
+                          <a href={`https://www.reddit.com/user/${username}/overview.json`} target="_blank" rel="noreferrer" className="text-indigo-400 font-mono bg-black/50 px-2 py-1 rounded inline-block hover:underline break-all">https://www.reddit.com/user/{username}/overview.json</a>
                           <p className="mt-3">2. Copy ALL the text on that page (Ctrl+A / Cmd+A) and paste it below.</p>
                         </div>
-                        <textarea value={manualJson} onChange={(e) => setManualJson(e.target.value)} className="w-full h-48 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition-colors font-mono text-xs" placeholder='Paste raw JSON starting with {"kind": "Listing", "data": ...}'></textarea>
+                        <textarea value={manualJson} onChange={(e) => setManualJson(e.target.value)} className="w-full h-48 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-indigo-500 transition-colors font-mono text-xs" placeholder='Paste raw JSON starting with {"kind": "Listing", "data": ...}'></textarea>
                       </div>
                     )}
                   </div>
                   
-                  <button onClick={() => { fetchRedditData(true); setActiveTab('dashboard'); }} className="bg-purple-600 hover:bg-purple-500 shadow-md shadow-purple-500/20 border border-purple-500/50 text-white px-6 py-3 rounded-lg font-medium transition-colors w-full sm:w-auto">Save & Re-Index Data</button>
+                  <button onClick={() => { fetchRedditData(true); setActiveTab('dashboard'); }} className="bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-lg font-medium transition-colors w-full sm:w-auto">Save & Re-Index Data</button>
                 </div>
               </div>
             )}
@@ -2126,12 +2478,12 @@ const App = () => {
         {/* --- DYNAMIC EDDY AI MASCOT ANIMATION --- */}
         {isEddyActive && (
           <div className="fixed bottom-8 right-8 z-[100] flex flex-col items-end space-y-3 pointer-events-none animate-in slide-in-from-bottom-8 fade-in duration-500">
-            <div className="bg-[#110826] border border-purple-500/40 shadow-[0_0_20px_rgba(168,85,247,0.4)] text-purple-100 px-5 py-2.5 rounded-2xl rounded-br-sm text-sm font-medium flex items-center">
-              <Icons.RefreshCw className="animate-spin mr-2 text-fuchsia-400" style={{ width: 14, height: 14 }} />
+            <div className="bg-indigo-900/90 dark:bg-[#110826] border border-indigo-500/40 shadow-[0_0_20px_rgba(99,102,241,0.4)] text-indigo-50 dark:text-purple-100 px-5 py-2.5 rounded-2xl rounded-br-sm text-sm font-medium flex items-center backdrop-blur-sm">
+              <Icons.RefreshCw className="animate-spin mr-2 text-indigo-300 dark:text-fuchsia-400" style={{ width: 14, height: 14 }} />
               {eddyMessage}
             </div>
-            <div className="relative w-24 h-24 drop-shadow-[0_0_25px_rgba(168,85,247,0.7)] animate-bounce" style={{ animationDuration: '2.5s' }}>
-              <img src="download (2).png" alt="Eddy AI" className="w-full h-full object-contain" onError={(e) => e.target.style.display = 'none'} />
+            <div className="relative w-24 h-24 drop-shadow-[0_0_25px_rgba(99,102,241,0.7)] animate-bounce" style={{ animationDuration: '2.5s' }}>
+              <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAMAAABHPGVmAAADAFBMVEUAAAB/Vtl/Vtl/Vtl/Vtl/Vtl/VtlpR7N/VtlrSbd/VtmAVtppR7R/VtmAVtpqSLVrSLaweuhpR7N/Vtl/VtlqR7SzfemAVtppR7N/VtlrSLZrSbeueedrSLbCiePFiu+7g+xqR7SveuacbOLcnPbLj/G+he24gei4gOa9hO1qSLVqSLWwe+m7hODLj/HEiu7DiuWseOPHjPB3Uc29hOSTZd+ndOKyfOWwe+m0fuKgb+S+hu2ve+ird+e1gN6SZN+LX93MkeeyfemlcuS6guuXaOGyfd++hu26g+ugb+O3geq4getpR7SRZN93UMttSrp6U9G9heydbeKUZuB/VtldP55oRrJeQKAzIldhQqNlRKbFi+5nRqj////JjvBjQ6XBiO5gQaK9hezMkPG5guu1f+qxfOiteeepdubPk/KhcONpSKthQqClcuWdbeJxTq+aauGVZ+BrSqyPYt5rSbiSZN/SlfOMX92CV9qEWtpuS67am/aGXNuJXdx4U6d1UqZzUKVqSaNFLnR7VqhwTaRtS6NfQKF3Ucx+WKjkoviBWqnWl/RoR6J+VdZ6UtA9KWl2UrSEXatZPJjrp/renvbhn/h8VNRmRaE5Jl82JFx5VLRPNYZGL3fopfpzULF5VaFkRKBWOpFBK2x9VdZ0TsVvTL51UbJLMn7ppfp1T8lxTMFqR7RTOIs8KGXZmuiKZN1yTcNIMHpDLXNDLW7tqPvbnOpuSruHX6toR6dQN3hBK2feneva0unTlejOkufIvN+9sNiqmMxzUMVyT8KFbLZ9V7Z4XK35+Pz08vnl4O/Vl+evlueFX9uhcdKdicSFXL6PdrxxTbpoSrRjQqhcPptkRZZpSY5fQYtaPoFKMnns6PPlpPPWzeepjeXJjuTNxOHDttq0pNWwodCYgb9sTLuLYbhyV6tWO31LM3JGMG07J2Ls6PTf2uyymuiZeOGScN+sedm1pNWGW9WQZNGdbsiokseabMeEXLN7Y7B+Xax9WKNxT6F3VJttTJleQJNbPoqf4fKqAAAAVHRSTlMAgPAQ4EAw85ATYNDJwHA3ax3lULCrkyDXoHtaUSX+9bibaRn22dOpn5eLSTj89eXgzcvDwJ6Qgn1xSvv5+ff29ezr5+Xi397c29DEuoyEempXSUSxEB1iAAAHMElEQVRo3rXZdVgTYRwH8AEiTIcCStjd3d3ddTvOmNjdzkCxMGZOnTo3N8WBiCCIhQp2d3d3d3fcu9vVe9vx3obf5/Gfe3n4+P7euPc9ZMjx8MzmRsab/JfFM0iW/smYJXsGjBf37JnSFQryBoAwYZmzpBfh6YPZz/iw8En1qxRKjzpBBISMG12vjauEhzdGJunkyVMOkTEjm3RyrRuZycK/TUp6k4SJICOGVXHByORO/qrbr5NOJYXZM1hkUItCThsYlVMnb6eFDG3U0QWDjTgyoE5Npw10pH9tJ5SMmESkXz/J4+KRQTLSt6FUJTsmHelTQZqRDeMnXn1Rp4s1RzAxm3S6i+cP8pFeVSUhnGKpdbFRhDWJUWQiTKYtIKnUM4M5YdpZBqlVWoLhRgt4LPhFW2ITLEO6dRs8eNSoCROGDx++au2iRStWHJ4y8/L1iCgj+QN/z1JIj8YSRt3dRiQSxs0JIaGhXbp06SZEDo8asnr5/GmXrz4jiJTTVqRrdWQkC2WYCIOpZ+fOnR0hO4ZYkZkzpv58ShgeW5F8Ekckith8qacIsiOEQaZM/p1KfAVI90BJU8tCmEJmiSA7lFxkemSq4TRAULuSAxhqYnOIGLJDCZAzDDI70pgCkN6Io2Id9ljjJREEGADZd45B5l4jvgCkKHq1tGRHRJAuSgq5sY9FZhuvAKQ3EuINkItEgggCDIDsVx07wiCLUwwAGZgbeW5ZCKVjBBgAeXhUpdrFIleI0wAphrISMZCIhY4Qxpi2TwWydzKN/CIeAwRlUDytiGGzI2RCKBCenLl3VEXl+Dkbsp2IBEg55H2L2MRHDp3bf//++317997ddevW8RsqXo7fe8hBxiKuEhaBezKqJ9mNQ4ce3D3KGrs+f5/MRfzSRnxEEGDQ+baXIo7tB2PCRQqiblwGsz1kMGuAcTkGkEMzYaRa2ggmMrtYg1onr1Sq/ewU/kEstiL5URGTUYiQBoQcUb2cz10nn6QhIYRFgIQoYWTIrjMc5CnRQxoSR8TCCDBg5MERDpL6TCKCJSZCCDAEyJHlLBJJzKUQhH0lM10vEw8BhhBZzUGeE+96oE5hH7orRguLhAJDHLlGRPaikNzox6F4o9FCI6FCAUZSiGt9bIiUw2O8gdh0iUKUaSFXXxBX+9oQlLd8EEYnzgyOXcrOnZXiyOWUF0Tq2X40gvT+zcw5oloPkAujNm1KSLDYQSyW2OvgDPt8xYD+DBKI+Pplo1XrTBGJhC3GhWzoh9f/DP84aCgH8XP6+qNW4zoyZrPZdqoHx3rd+fMf6FM9gzRDMUC9xAJfsWEkEPG26ArS3Q/1LOwC0gr54usCUhr9WO800lLKlREpdpDcMvT4OIvIJKS9BqleriGeBzGUCJGCEpAsB6KR6iVAiku5x2s0GEoESHMJHcEQkXDBOvGTcI+PicaQIkACJUzgCxhawmEkH/pHD30MhhjhLoy8c6mjUZFwGCmL+s7SPsKQMxpCBgYiGOAWfyEaHQmDkd5+SMaBg5iEjIOQseVQPjdHX8AkZSSEzCuB8A0qRiMNCYeReblF1iD1dVP/CJOY0RAysazDYckGSgVNX8SMgJCJRUSu1iCag5jkhA2CkKUV7ZaKOWypMScyDkaWlRA70B3QYpxo1ujRlDEwMqeE42+00QcwNgvUOL5+ASaIZts2wQQcBiNzKgo/1tmij+YetnEyGwXGGvB4G4wPgpGV8OhjtnD/1qdZj+OKXK0FY6THrVFDyvgBMLKuiL2p5ZPRjf//LUk2KfSCjniVkuf0Eir9YWRJYf568Xb38c7IuTUsiMFxL1/Q4guXX42D51m98Hj+8yCPCr0gBFKgOaZXk0ZW6uEauFr+1sdZcTyO1+Apk1Ut05WPbC1c2uEdS0sOR3Ae29NKfCQOFBEkJ47zprsb+Sx33bzdecjWlR2gEx0z5Dg55HKGhqtF6wr+/M4Mnvk1zZt3zzwOsiQZPqOwQx7g6CKhxRV0Qx4vfBu/XiAFy9y5s+cEqQDk5s2dO+3+hSmeNHyhDrLZyLaBgnEHLIftcWDePXt27z6RnLxhQ/LOneWhdwkzrXLxeghVS842KfjDEkQ/r1aeRDaQSW5QHDo/0DuJf1YZL/xqBXBa5F68YfHmNNUoVrly8Rrwn/wYI1gOT2xetXi9zIVzh8XdA+VDLTAC5GI3IrU/v60Ab7VkEj+kMEuwpOjfHPV4AX6bPJg7LBlEETd6R/S138iuxDz8NrC9cLbQbGkcU7Qx1JCLIupgQasv922QXSaWdv7kIs8pFzkogejt9bQAp2DuMumBV6MGLBJBgjm7fjogMQH22uX+eEw6IuwigQc/zlXEg6kWs0iECvVqqyRzOjQSX0DmWAFbpdbXZWTB+jwyh4o/rt4YH+yswO4rGoXIz8hzKhQBchcQb9vGVkr2HxNEbcABsv8aN1AsYPzXeLq1dalW/wDBtCfDqlBI7gAAAABJRU5ErkJggg==" alt="Eddy AI" className="w-full h-full object-contain" onError={(e) => e.target.style.display = 'none'} />
             </div>
           </div>
         )}
